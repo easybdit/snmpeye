@@ -9,7 +9,6 @@ import Overview from "./pages/Overview.vue";
 import Device from "./pages/Device.vue";
 import Host from "./pages/Host.vue";
 import Devices from "./pages/Devices.vue";
-import StatusPill from "./components/StatusPill.vue";
 
 const REFRESH_MS = 30000;
 let timer = null;
@@ -33,48 +32,76 @@ const page = computed(() => {
     default: return Overview;
   }
 });
-
 const needsSetup = computed(() => !!(store.setup && store.setup.needs_setup));
-const navActive = (name) => (route.value.page === name ? "bg-brand-soft text-brand dark:bg-brand-soft/20 font-semibold" : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100");
-const dbCheck = computed(() => (store.status && store.status.checks ? store.status.checks.find((c) => c.id === "database") : null));
 const updated = computed(() => (store.updatedAt ? clock(store.updatedAt / 1000) : ""));
+const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+const links = [
+  { key: "overview", href: "#/", label: "nav.overview", icon: "M3 12l9-8 9 8v8a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z" },
+  { key: "devices", href: "#/devices", label: "nav.devices", icon: "M4 6h16v8H4zM9 18h6M12 14v4" },
+];
+const linkClass = (key) => (route.value.page === key
+  ? "bg-brand-soft text-brand dark:bg-brand/15 dark:text-brand-dark"
+  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white");
 </script>
 
 <template>
-  <div class="min-h-screen">
-    <header class="sticky top-0 z-10 border-b border-slate-200 bg-white/85 backdrop-blur dark:border-slate-800 dark:bg-slate-900/85">
-      <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-        <a href="#/" class="flex items-center gap-2.5 font-bold tracking-tight">
-          <svg viewBox="0 0 32 32" class="h-7 w-7 text-brand" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor" opacity=".14" /><circle cx="16" cy="16" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6" /><circle cx="16" cy="16" r="2" fill="currentColor" /></svg>
-          SNMPeye
-        </a>
-        <nav v-if="!needsSetup && ready" class="flex gap-1 text-sm" aria-label="Main">
-          <a href="#/" class="rounded-lg px-3 py-1.5 transition" :class="navActive('overview')">{{ t("nav.overview") }}</a>
-          <a href="#/devices" class="rounded-lg px-3 py-1.5 transition" :class="navActive('devices')">{{ t("nav.devices") }}</a>
-        </nav>
-        <div class="ml-auto flex items-center gap-3 text-sm">
-          <StatusPill v-if="store.error" :ok="false" :bad-text="t('status.unreachable', { error: store.error })" />
-          <span v-else-if="updated" class="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ t("status.updated", { time: updated }) }}</span>
-        </div>
-      </div>
-    </header>
+  <div class="min-h-screen bg-slate-50 dark:bg-slate-950">
+    <p v-if="!ready" class="py-24 text-center text-slate-500">{{ t("status.connecting") }}</p>
 
-    <main class="mx-auto max-w-6xl px-4 py-6 sm:py-8">
-      <p v-if="!ready" class="py-20 text-center text-slate-500">{{ t("status.connecting") }}</p>
-      <Setup v-else-if="needsSetup" />
-      <component :is="page" v-else />
+    <!-- first run: the wizard on its own, no navigation -->
+    <main v-else-if="needsSetup" class="mx-auto flex min-h-screen max-w-2xl items-center px-4 py-10">
+      <div class="w-full"><Setup /></div>
     </main>
 
-    <footer class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 pb-10 text-xs text-slate-500 dark:text-slate-400">
-      <span>{{ t("footer.api") }}: {{ t("footer.sameOrigin") }}</span>
-      <span>{{ t("footer.refresh", { seconds: REFRESH_MS / 1000 }) }}</span>
-      <span>{{ t("footer.timezone", { zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) }}</span>
-      <label class="ml-auto inline-flex items-center gap-2">
-        {{ t("footer.language") }}
-        <select :value="lang" class="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900" @change="setLang($event.target.value)">
-          <option v-for="(name, code) in languages" :key="code" :value="code">{{ name }}</option>
-        </select>
-      </label>
-    </footer>
+    <div v-else class="lg:flex">
+      <!-- sidebar (desktop) -->
+      <aside class="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:flex-none lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white lg:px-4 lg:py-6 dark:lg:border-slate-800 dark:lg:bg-slate-900">
+        <a href="#/" class="flex items-center gap-2.5 px-2 font-bold tracking-tight text-slate-900 dark:text-white">
+          <svg viewBox="0 0 32 32" class="h-8 w-8 text-brand" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor" opacity=".14" /><circle cx="16" cy="16" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6" /><circle cx="16" cy="16" r="2" fill="currentColor" /></svg>
+          <span class="text-lg">SNMPeye</span>
+        </a>
+        <nav class="mt-8 space-y-1" aria-label="Main">
+          <a v-for="l in links" :key="l.key" :href="l.href" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition" :class="linkClass(l.key)">
+            <svg viewBox="0 0 24 24" class="h-5 w-5 flex-none" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="l.icon" /></svg>
+            {{ t(l.label) }}
+          </a>
+        </nav>
+        <div class="mt-auto space-y-3 px-2 text-xs text-slate-500 dark:text-slate-400">
+          <p>{{ t("status.updated", { time: updated || "-" }) }}</p>
+          <p>{{ t("footer.timezone", { zone: tz }) }}</p>
+          <label class="flex items-center justify-between gap-2">
+            {{ t("footer.language") }}
+            <select :value="lang" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900" @change="setLang($event.target.value)">
+              <option v-for="(name, code) in languages" :key="code" :value="code">{{ name }}</option>
+            </select>
+          </label>
+        </div>
+      </aside>
+
+      <div class="min-w-0 flex-1">
+        <!-- top bar: mobile brand + tabs, error state -->
+        <header class="sticky top-0 z-10 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur lg:px-8 dark:border-slate-800 dark:bg-slate-900/90">
+          <div class="flex items-center gap-3">
+            <a href="#/" class="flex items-center gap-2 font-bold text-slate-900 lg:hidden dark:text-white">
+              <svg viewBox="0 0 32 32" class="h-7 w-7 text-brand" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor" opacity=".14" /><circle cx="16" cy="16" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6" /><circle cx="16" cy="16" r="2" fill="currentColor" /></svg>
+              SNMPeye
+            </a>
+            <nav class="flex gap-1 text-sm lg:hidden" aria-label="Main mobile">
+              <a v-for="l in links" :key="l.key" :href="l.href" class="rounded-lg px-3 py-1.5" :class="linkClass(l.key)">{{ t(l.label) }}</a>
+            </nav>
+            <div class="ml-auto flex items-center gap-3 text-sm">
+              <span v-if="store.error" class="pill pill-bad">{{ t("status.unreachable", { error: store.error }) }}</span>
+              <span v-else-if="store.signedIn" class="pill pill-ok">{{ t("login.signedIn") }}</span>
+              <span v-else class="pill pill-idle">{{ t("login.needed") }}</span>
+            </div>
+          </div>
+        </header>
+
+        <main class="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
+          <component :is="page" />
+        </main>
+      </div>
+    </div>
   </div>
 </template>

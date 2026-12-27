@@ -4,7 +4,8 @@ import { store } from "../lib/store.js";
 import { t } from "../lib/i18n.js";
 import { ago, localTime } from "../lib/format.js";
 import StatusPill from "../components/StatusPill.vue";
-import AdminBar from "../components/AdminBar.vue";
+import KpiCard from "../components/KpiCard.vue";
+import PageHeader from "../components/PageHeader.vue";
 
 const search = ref("");
 const onlyDown = ref(false);
@@ -17,21 +18,30 @@ const targets = computed(() => {
 const agents = computed(() => store.agents.filter((a) => !search.value.trim() || a.host.toLowerCase().includes(search.value.trim().toLowerCase())));
 const health = computed(() => (store.status && store.status.checks) || []);
 const lastPoll = computed(() => (store.status && store.status.last_poll) ? t("health.lastPoll", { time: ago(store.status.last_poll) }) : t("health.noPoll"));
+const upCount = computed(() => store.targets.filter((x) => x.up).length);
+const onlineHosts = computed(() => store.agents.filter((a) => !a.stale).length);
+const checksOk = computed(() => health.value.filter((c) => c.ok === true).length);
+const checksTotal = computed(() => health.value.filter((c) => c.ok !== null).length);
+const firing = computed(() => store.alerts.active.length);
 const memFree = (m) => (m.memory_available_bytes != null && m.memory_total_bytes ? Math.round((100 * m.memory_available_bytes) / m.memory_total_bytes) + "%" : "-");
 const diskUsed = (m) => (m.disk_used_bytes != null && m.disk_total_bytes ? Math.round((100 * m.disk_used_bytes) / m.disk_total_bytes) + "%" : "-");
 </script>
 
 <template>
   <div class="space-y-6">
-    <AdminBar />
+    <PageHeader :title="t('nav.overview')" :subtitle="lastPoll" />
+
+    <div class="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <KpiCard :label="t('nav.devices')" :value="`${upCount} / ${store.targets.length}`" :detail="t('state.up')" tone="ok" />
+      <KpiCard :label="t('section.agents')" :value="`${onlineHosts} / ${store.agents.length}`" :detail="t('state.online')" tone="brand" />
+      <KpiCard :label="t('section.alerts')" :value="firing" :detail="t('state.firing')" :tone="firing ? 'bad' : 'idle'" />
+      <KpiCard :label="t('section.health')" :value="`${checksOk} / ${checksTotal}`" :detail="t('health.noPoll')" :tone="checksOk === checksTotal ? 'ok' : 'warn'" />
+    </div>
 
     <section class="card">
-      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 class="text-base font-semibold">{{ t("section.health") }}</h2>
-        <span class="text-sm text-slate-500">{{ lastPoll }}</span>
-      </div>
+      <h2 class="mb-4 text-base font-semibold">{{ t("section.health") }}</h2>
       <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <li v-for="c in health" :key="c.id" class="flex gap-3 rounded-xl border p-3.5" :class="c.ok === false ? 'border-red-300 bg-red-50/60 dark:border-red-900 dark:bg-red-950/30' : 'border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-950/40'">
+        <li v-for="c in health" :key="c.id" class="flex gap-3 rounded-xl border p-3.5" :class="c.ok === false ? 'border-red-200 bg-red-50/70 dark:border-red-900 dark:bg-red-950/30' : 'border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/40'">
           <span class="mt-1.5 h-2.5 w-2.5 flex-none rounded-full" :class="c.ok === true ? 'bg-emerald-500' : c.ok === false ? 'bg-red-500' : 'bg-slate-400'"></span>
           <div class="min-w-0">
             <p class="text-sm font-semibold">{{ t(checkKeys[c.id] || c.id) }}</p>
