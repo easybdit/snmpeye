@@ -217,5 +217,18 @@
   "audit.target": "লক্ষ্য",
   "audit.from": "ঠিকানা",
   "audit.detail": "বিবরণ",
-  "audit.none": "এখনো কিছু রেকর্ড হয়নি।"
+  "audit.none": "এখনো কিছু রেকর্ড হয়নি।",
+  "preset.label": "গ্রাফ প্রিসেট:",
+  "preset.all": "সব মেট্রিক",
+  "preset.title": "গ্রাফ প্রিসেট",
+  "preset.intro": "প্রিসেট ডিভাইস পাতায় একসাথে কয়েকটা মেট্রিক দেখায়। Built-in প্রিসেট মোছা যায় না।",
+  "preset.name": "প্রিসেটের নাম",
+  "preset.titleField": "শিরোনাম",
+  "preset.metrics": "মেট্রিক (কমা দিয়ে আলাদা)",
+  "preset.unit": "একক (ঐচ্ছিক)",
+  "preset.rate": "Counter প্রতি সেকেন্ডের হারে দেখান",
+  "preset.create": "প্রিসেট সংরক্ষণ",
+  "preset.created": "প্রিসেট সংরক্ষিত হয়েছে।",
+  "preset.builtin": "built-in",
+  "preset.confirmDelete": "প্রিসেট {name} মুছবেন?"
 }

@@ -217,5 +217,18 @@
   "audit.target": "Target",
   "audit.from": "From",
   "audit.detail": "Detail",
-  "audit.none": "Nothing recorded yet."
+  "audit.none": "Nothing recorded yet.",
+  "preset.label": "Graph preset:",
+  "preset.all": "All metrics",
+  "preset.title": "Graph presets",
+  "preset.intro": "A preset draws a set of metrics together on the device page. Built-in presets cannot be removed.",
+  "preset.name": "Preset name",
+  "preset.titleField": "Title",
+  "preset.metrics": "Metrics (comma separated)",
+  "preset.unit": "Unit (optional)",
+  "preset.rate": "Draw counters as a rate per second",
+  "preset.create": "Save preset",
+  "preset.created": "Preset saved.",
+  "preset.builtin": "built-in",
+  "preset.confirmDelete": "Delete preset {name}?"
 }

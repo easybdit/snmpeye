@@ -9,6 +9,7 @@ import AdminBar from "../components/AdminBar.vue";
 import StatusPill from "../components/StatusPill.vue";
 import DiscoveryPanel from "../components/DiscoveryPanel.vue";
 import UsersPanel from "../components/UsersPanel.vue";
+import PresetPanel from "../components/PresetPanel.vue";
 import AuditPanel from "../components/AuditPanel.vue";
 
 const BUILTIN = ["standard-router", "linux-snmpd"];
@@ -224,6 +225,7 @@ watch([current, creating, devices], syncForm, { immediate: true });
     </section>
 
     <DiscoveryPanel v-if="canWrite" @added="load" />
+    <PresetPanel v-if="canWrite" />
     <UsersPanel v-if="canWrite" />
     <AuditPanel v-if="canWrite" />
 

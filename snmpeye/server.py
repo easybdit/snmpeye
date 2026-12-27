@@ -25,6 +25,7 @@ from http.cookies import SimpleCookie
 from .store import DeviceStore, StoreError, device_to_target
 from .discovery import DiscoveryBusy, DiscoveryError, DiscoveryManager
 from .inventory import build_inventory, inventory_summary
+from . import graph_presets
 from .reports import csv_filename, inventory_csv
 
 log = logging.getLogger("snmpeye.server")
@@ -508,6 +509,50 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             except StoreError as exc:
                 return self._json(422, {"error": str(exc)})
 
+        def _custom_presets(self) -> list[dict]:
+            raw = devices.get_setting("graph_presets") if devices is not None else None
+            try:
+                return json.loads(raw) if raw else []
+            except ValueError:
+                return []
+
+        def _known_metrics(self) -> set[str]:
+            known = {s["metric"] for s in history.series()} if history is not None else set()
+            known |= {x.metric for r in collector.snapshot() for x in r.samples}
+            return known
+
+        def _presets_route(self, method: str, path: str) -> None:
+            rest = path[len("/api/v1/presets"):].strip("/")
+            if method == "GET" and not rest:
+                return self._json(200, graph_presets.all_presets(self._custom_presets()))
+            denied = self._admin_error()
+            if denied:
+                return self._json(*denied)
+            try:
+                if method == "POST" and not rest:
+                    body = self._read_json()
+                    if not isinstance(body, dict):
+                        raise StoreError("request: send name, title, metrics, unit and rate")
+                    clean = graph_presets.validate_preset(body, self._known_metrics())
+                    custom = self._custom_presets()
+                    if any(p["name"] == clean["name"] for p in custom):
+                        raise StoreError(f"name: {clean['name']!r} already exists")
+                    custom.append(clean)
+                    devices.set_setting("graph_presets", json.dumps(custom))
+                    self._audit("preset.create", clean["name"], f"{len(clean['metrics'])} metrics")
+                    return self._json(201, {**clean, "builtin": False})
+                if method == "DELETE" and rest:
+                    custom = self._custom_presets()
+                    kept = [p for p in custom if p["name"] != rest]
+                    if len(kept) == len(custom):
+                        return self._json(404, {"error": "no such preset (built-in presets cannot be removed)"})
+                    devices.set_setting("graph_presets", json.dumps(kept))
+                    self._audit("preset.delete", rest, "")
+                    return self._send(204, b"", no_store=True)
+                return self._json(404, {"error": "not found"})
+            except (ValueError, StoreError) as exc:
+                return self._json(422, {"error": str(exc)})
+
         def _audit_route(self, method: str, path: str) -> None:
             denied = self._admin_error()
             if denied:
@@ -603,6 +648,8 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             path = urlsplit(self.path).path
             if path.startswith("/api/v1/users"):
                 return self._users_route("DELETE", path)
+            if path.startswith("/api/v1/presets"):
+                return self._presets_route("DELETE", path)
             if path.startswith("/api/v1/registered-agents"):
                 return self._agent_route("DELETE", path)
             if path.startswith("/api/v1/templates"):
@@ -692,6 +739,8 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 self._users_route("GET", path)
             elif path == "/api/v1/audit":
                 self._audit_route("GET", path)
+            elif path.startswith("/api/v1/presets"):
+                self._presets_route("GET", path)
             elif path.startswith("/api/v1/devices"):
                 self._device_route("GET", path)
             elif path.startswith("/api/"):
@@ -713,6 +762,8 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 return self._discovery_route("POST", path)
             if path.startswith("/api/v1/users"):
                 return self._users_route("POST", path)
+            if path.startswith("/api/v1/presets"):
+                return self._presets_route("POST", path)
             if path.startswith("/api/v1/devices"):
                 return self._device_route("POST", path)
             if self.path != "/api/ingest":

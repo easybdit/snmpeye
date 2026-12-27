@@ -13,6 +13,12 @@ const RANGES = { "1h": 3600, "6h": 21600, "24h": 86400 };
 const RANGE_KEYS = { "1h": "range.1h", "6h": "range.6h", "24h": "range.24h" };
 const COUNTER = /octets|errors|packets|discards/;
 const range = ref("1h");
+// Graph presets: a named set of metrics drawn together. "all" shows every metric of the device.
+const presets = ref([]);
+const preset = ref("all");
+onMounted(async () => {
+  try { presets.value = await get("/api/v1/presets"); } catch (_) { presets.value = []; }
+});
 
 // A device appears in the poll results only after its first poll; until then show its saved settings.
 const saved = ref(null);
@@ -32,7 +38,14 @@ async function loadAvailability() {
   } catch (_) { avail.value = { percent: null, samples: 0 }; }
 }
 watch([() => route.value.name, range, () => store.updatedAt], loadAvailability, { immediate: true });
-const metrics = computed(() => (target.value ? [...new Set(target.value.samples.map((s) => s.metric))].filter((m) => m !== "up") : []));
+const allMetrics = computed(() => (target.value ? [...new Set(target.value.samples.map((s) => s.metric))].filter((m) => m !== "up") : []));
+const activePreset = computed(() => presets.value.find((p) => p.name === preset.value) || null);
+const metrics = computed(() => {
+  if (!activePreset.value) return allMetrics.value;
+  return activePreset.value.metrics.filter((m) => allMetrics.value.includes(m));
+});
+const useRate = (m) => (activePreset.value ? activePreset.value.rate : COUNTER.test(m));
+const unitFor = (m) => (activePreset.value ? activePreset.value.unit : (COUNTER.test(m) ? "/s" : ""));
 const latest = computed(() => (target.value ? target.value.samples : []));
 const labelText = (labels) => Object.entries(labels).map(([k, v]) => `${k} ${v}`).join(" ") || "-";
 </script>
@@ -52,6 +65,14 @@ const labelText = (labels) => Object.entries(labels).map(([k, v]) => `${k} ${v}`
     </div>
 
     <div class="flex flex-wrap items-center gap-3">
+      <span class="text-sm text-slate-500">{{ t("preset.label") }}</span>
+      <div class="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+        <button type="button" class="rounded-lg px-3 py-1.5 text-sm transition" :class="preset === 'all' ? 'bg-brand-soft font-semibold text-brand dark:bg-brand-soft/20' : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-100'" @click="preset = 'all'">{{ t("preset.all") }}</button>
+        <button v-for="p in presets" :key="p.name" type="button" class="rounded-lg px-3 py-1.5 text-sm transition" :class="preset === p.name ? 'bg-brand-soft font-semibold text-brand dark:bg-brand-soft/20' : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-100'" @click="preset = p.name">{{ p.title }}</button>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3">
       <span class="text-sm text-slate-500">{{ t("range.label") }}</span>
       <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
         <button v-for="(secs, r) in RANGES" :key="r" type="button" class="rounded-lg px-3 py-1.5 text-sm transition"
@@ -67,8 +88,8 @@ const labelText = (labels) => Object.entries(labels).map(([k, v]) => `${k} ${v}`
     <div class="grid gap-5 lg:grid-cols-2">
       <ChartCard v-if="target" :title="t('chart.reachable')" metric="up" :filters="{ target: target.name }" :since="RANGES[range]" :refresh-key="store.updatedAt" />
       <ChartCard v-else-if="saved" :title="t('chart.reachable')" metric="up" :filters="{ target: route.name }" :since="RANGES[range]" :refresh-key="store.updatedAt" />
-      <ChartCard v-for="m in metrics" :key="m" :title="COUNTER.test(m) ? `${m} (${t('chart.perSecond')})` : m"
-        :metric="m" :filters="{ target: target.name }" :as-rate="COUNTER.test(m)" :unit="COUNTER.test(m) ? '/s' : ''"
+      <ChartCard v-for="m in metrics" :key="preset + m" :title="useRate(m) ? `${m} (${t('chart.perSecond')})` : m"
+        :metric="m" :filters="{ target: target.name }" :as-rate="useRate(m)" :unit="unitFor(m)"
         :since="RANGES[range]" :refresh-key="store.updatedAt" />
     </div>
 
