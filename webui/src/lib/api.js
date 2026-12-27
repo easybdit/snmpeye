@@ -9,7 +9,8 @@ export class ApiError extends Error {
 export async function api(method, path, body) {
   const headers = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (method !== "GET") headers["X-Requested-With"] = "snmpeye";
+  // Sent on every request: the server requires it for signed-in requests, and a cross-site page cannot set it.
+  headers["X-Requested-With"] = "snmpeye";
   const res = await fetch(path, {
     method,
     headers,

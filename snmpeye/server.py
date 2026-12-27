@@ -23,6 +23,7 @@ from .history import History
 from . import auth as authmod
 from http.cookies import SimpleCookie
 from .store import DeviceStore, StoreError, device_to_target
+from .discovery import DiscoveryBusy, DiscoveryError, DiscoveryManager
 
 log = logging.getLogger("snmpeye.server")
 
@@ -120,9 +121,11 @@ def find_ui_dir(configured: str = "") -> Path | None:
 def make_handler(collector: Collector, store: AgentStore, stale_after: float, alerts=None,
                  history: History | None = None, ui_dir: Path | None = None,
                  devices: DeviceStore | None = None, admin_token: str = "",
-                 sessions: authmod.Sessions | None = None, limiter: authmod.LoginLimiter | None = None):
+                 sessions: authmod.Sessions | None = None, limiter: authmod.LoginLimiter | None = None,
+                 discovery: DiscoveryManager | None = None):
     sessions = sessions or authmod.Sessions()
     limiter = limiter or authmod.LoginLimiter()
+    discovery = discovery or DiscoveryManager()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "snmpeye"
@@ -362,6 +365,34 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 "checks": checks,
             }
 
+        def _discovery_route(self, method: str, path: str) -> None:
+            rest = path[len("/api/v1/discovery"):].strip("/")
+            if method == "GET" and rest:
+                denied = self._admin_error()
+                if denied:
+                    return self._json(*denied)
+                job = discovery.get(rest)
+                return self._json(200, job.public()) if job else self._json(404, {"error": "no such scan"})
+            denied = self._admin_error()
+            if denied:
+                return self._json(*denied)
+            if method == "POST" and not rest:
+                try:
+                    body = self._read_json()
+                    if not isinstance(body, dict):
+                        raise DiscoveryError("request: send range, communities and confirm")
+                    communities = body.get("communities", [])
+                    if not isinstance(communities, list) or not all(isinstance(c, str) for c in communities):
+                        raise DiscoveryError("communities: a list of strings")
+                    job = discovery.start(str(body.get("range", "")), communities, body.get("confirm") is True)
+                except DiscoveryBusy as exc:
+                    return self._json(429, {"error": str(exc)})
+                except (DiscoveryError, StoreError) as exc:
+                    return self._json(422, {"error": str(exc)})
+                # Communities are not echoed back; the scan forgets them when it ends.
+                return self._json(202, job.public())
+            return self._json(404, {"error": "not found"})
+
         def _template_route(self, method: str, path: str) -> None:
             if devices is None:
                 return self._json(404, {"error": "the database is not configured (set [server] database)"})
@@ -501,6 +532,8 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 self._agent_route("GET", path)
             elif path.startswith("/api/v1/templates"):
                 self._template_route("GET", path)
+            elif path.startswith("/api/v1/discovery"):
+                self._discovery_route("GET", path)
             elif path.startswith("/api/v1/devices"):
                 self._device_route("GET", path)
             elif path.startswith("/api/"):
@@ -518,6 +551,8 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 return self._agent_route("POST", path)
             if path.startswith("/api/v1/templates"):
                 return self._template_route("POST", path)
+            if path.startswith("/api/v1/discovery"):
+                return self._discovery_route("POST", path)
             if path.startswith("/api/v1/devices"):
                 return self._device_route("POST", path)
             if self.path != "/api/ingest":
@@ -550,7 +585,7 @@ def build_server(config: Config, collector: Collector, alerts=None,
     stale_after = max(300.0, config.server.interval * 5)
     ui_dir = find_ui_dir(config.server.ui_dir) if config.server.serve_ui else None
     handler = make_handler(collector, store, stale_after, alerts, history, ui_dir,
-                           devices, config.server.admin_token)
+                           devices, config.server.admin_token, discovery=DiscoveryManager())
     httpd = ThreadingHTTPServer((config.server.listen_host, config.server.listen_port), handler)
     httpd.daemon_threads = True
     httpd.store = store  # the alert loop reads agent values from here

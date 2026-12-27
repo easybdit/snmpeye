@@ -7,6 +7,7 @@ import { t } from "../lib/i18n.js";
 import { localTime } from "../lib/format.js";
 import AdminBar from "../components/AdminBar.vue";
 import StatusPill from "../components/StatusPill.vue";
+import DiscoveryPanel from "../components/DiscoveryPanel.vue";
 
 const BUILTIN = ["standard-router", "linux-snmpd"];
 const devices = ref([]);
@@ -190,6 +191,8 @@ watch([current, creating, devices], syncForm, { immediate: true });
         </div>
       </form>
     </section>
+
+    <DiscoveryPanel @added="load" />
 
     <section class="card">
       <div class="overflow-x-auto">

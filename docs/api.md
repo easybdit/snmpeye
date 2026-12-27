@@ -204,6 +204,44 @@ Agents from the config file keep working as before.
 
 A device uses a template by setting `profile` to the template name.
 
+## Discovery (admin only)
+
+Scans an address range for SNMP devices. Nothing is added to the device list; see [Network discovery](discovery.md) for the steps and limits. Read [Responsible use](responsible-use.md) before scanning.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/v1/discovery` | Start a scan. Body: `range`, `communities` (list, at most 10), `confirm` (must be `true`). Returns `202` with the scan. |
+| GET | `/api/v1/discovery/<id>` | Progress and results of one scan. |
+
+Admin access: the admin token (`Authorization: Bearer <SNMPEYE_ADMIN_TOKEN>`) or a signed-in session with `X-Requested-With: snmpeye` for POST. Communities are never returned.
+
+    curl -X POST https://monitor.example.com/api/v1/discovery \
+      -H "Authorization: Bearer $SNMPEYE_ADMIN_TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{"range": "192.0.2.0/28", "communities": ["example-ro"], "confirm": true}'
+
+`202` response (the scan runs in the background):
+
+    {
+      "id": "3f9c2a1b7d4e",
+      "range": "192.0.2.0/28",
+      "total": 14,
+      "done": 0,
+      "finished": false,
+      "error": "",
+      "findings": []
+    }
+
+Poll `GET /api/v1/discovery/3f9c2a1b7d4e` until `"finished": true`. Each finding has `host`, `community_index` (position in your list), `name`, `sys_name`, `description`, `vendor` and `profile`.
+
+| Status | Meaning |
+|---|---|
+| `202` | Scan started. The body is the scan, with `id`, `total` and `done`. |
+| `401` | Not signed in and no valid admin token. `code` is `login_required`. |
+| `403` | Signed in but `X-Requested-With: snmpeye` is missing, or setup is not finished (`code` is `setup_required`). |
+| `404` | `GET` for an unknown or expired scan id, or an unknown discovery path. |
+| `422` | Invalid input. The message names the field: `range`, `communities`, `confirm` or `request`. For example, more than 1024 addresses, more than 10 communities, or `confirm` not `true`. |
+
 ## Error responses
 
 Errors are JSON: `{"error": "message"}`.

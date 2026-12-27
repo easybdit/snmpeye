@@ -168,5 +168,20 @@
   "tpl.count": "Metrics",
   "tpl.badJson": "The metrics box must be a valid JSON list.",
   "tpl.confirmDelete": "Delete template {name}?",
-  "nav.overview": "Overview"
+  "nav.overview": "Overview",
+  "discover.title": "Discover network devices",
+  "discover.intro": "Scan an address range for SNMP devices. Nothing is added until you click Add. Communities are used for the scan only and are not stored.",
+  "discover.range": "Address range",
+  "discover.communities": "SNMP communities (one per line)",
+  "discover.communitiesHint": "public\nprivate-community",
+  "discover.confirm": "I am allowed to scan this network, and I will not use the scan to reach devices I am not responsible for.",
+  "discover.start": "Start scan",
+  "discover.running": "Scanning {done} of {total}...",
+  "discover.done": "Finished: {found} device(s) found in {total} addresses.",
+  "discover.name": "Name",
+  "discover.vendor": "Vendor",
+  "discover.add": "Add",
+  "discover.none": "No SNMP devices answered in this range.",
+  "discover.nameFor": "Name for the device at {host}:",
+  "discover.added": "Device {name} added."
 }

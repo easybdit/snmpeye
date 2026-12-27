@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Network discovery: an admin scans a CIDR or start-end range (at most 1024 addresses) with up to 10 SNMP communities. The scan needs a confirmation tick, and nothing is added until you click Add. API: `POST /api/v1/discovery`, `GET /api/v1/discovery/<id>`. Vendors are named from sysObjectID. Communities are not stored or returned. A responsible-use policy is in `docs/responsible-use.md`.
 - MariaDB and MySQL support for the device database (optional, `pip install "snmpeye[mysql]"`). Set `database = "env:SNMPEYE_DATABASE_URL"`. SQLite stays the default and existing SQLite data is unchanged.
 
 ### Changed

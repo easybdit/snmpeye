@@ -8,6 +8,8 @@
 | [SNMP devices](snmp-devices.md) | network engineers | SNMP v2c and v3 setup, common OIDs, examples |
 | [Device profiles](profiles.md) | everyone | Ready-made metric sets for routers and Linux servers |
 | [Host agent](agent.md) | Linux admins | Installing the push agent on hosts |
+| [Network discovery](discovery.md) | network engineers | Scan an address range for SNMP devices, add the ones you choose |
+| [Responsible use](responsible-use.md) | everyone | Rules for scanning networks: authorisation, community strings, reporting misuse |
 | [Alerts](alerts.md) | operators | Rules, severities, notifiers (webhook, Slack, Telegram, email) |
 | [Metrics](metrics.md) | Prometheus and Grafana users | Metric names, labels, example queries |
 | [HTTP API](api.md) | developers | Endpoints, payloads, responses |

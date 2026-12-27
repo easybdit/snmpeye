@@ -168,5 +168,20 @@
   "tpl.count": "মেট্রিক সংখ্যা",
   "tpl.badJson": "মেট্রিক বাক্সে সঠিক JSON তালিকা দিন।",
   "tpl.confirmDelete": "টেমপ্লেট {name} মুছবেন?",
-  "nav.overview": "ওভারভিউ"
+  "nav.overview": "ওভারভিউ",
+  "discover.title": "নেটওয়ার্ক ডিভাইস খুঁজুন",
+  "discover.intro": "একটি ঠিকানা পরিসর স্ক্যান করে SNMP ডিভাইস খুঁজুন। Add চাপার আগে কিছু যোগ হবে না। Community শুধু স্ক্যানের জন্য ব্যবহার হবে, সংরক্ষণ হবে না।",
+  "discover.range": "ঠিকানার পরিসর",
+  "discover.communities": "SNMP community (প্রতি লাইনে একটি)",
+  "discover.communitiesHint": "public\nprivate-community",
+  "discover.confirm": "আমি এই নেটওয়ার্কে স্ক্যান করার অনুমতি রাখি, এবং যে ডিভাইসের দায়িত্ব আমার নেই সেখানে এটি ব্যবহার করব না।",
+  "discover.start": "স্ক্যান শুরু",
+  "discover.running": "স্ক্যান চলছে {done} / {total}...",
+  "discover.done": "শেষ: {total}টি ঠিকানার মধ্যে {found}টি ডিভাইস পাওয়া গেছে।",
+  "discover.name": "নাম",
+  "discover.vendor": "ভেন্ডর",
+  "discover.add": "যোগ করুন",
+  "discover.none": "এই পরিসরে কোনো SNMP ডিভাইস সাড়া দেয়নি।",
+  "discover.nameFor": "{host}-এর ডিভাইসের নাম:",
+  "discover.added": "ডিভাইস {name} যোগ হয়েছে।"
 }
