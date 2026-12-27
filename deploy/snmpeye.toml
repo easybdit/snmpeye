@@ -1,0 +1,12 @@
+# Production config for snmpeye.easyiterp.com.
+# Add [[target]] blocks for real devices once their SNMP community is set in /etc/snmpeye/env.
+
+[server]
+listen_host = "127.0.0.1"
+listen_port = 9810
+interval = 60
+workers = 8
+
+[[agent]]
+name = "live-srv"
+token_env = "SNMPEYE_AGENT_TOKEN"

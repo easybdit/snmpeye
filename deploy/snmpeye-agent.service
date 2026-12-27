@@ -1,0 +1,22 @@
+[Unit]
+Description=SNMPeye push agent for this host
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=snmpeye
+Group=snmpeye
+WorkingDirectory=/opt/snmpeye
+Environment=PYTHONPATH=/opt/snmpeye
+EnvironmentFile=/etc/snmpeye/env
+ExecStart=/usr/bin/python3 -m snmpeye agent --server https://snmpeye.easyiterp.com --token-env SNMPEYE_AGENT_TOKEN --interval 60
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

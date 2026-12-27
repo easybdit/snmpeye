@@ -1,0 +1,22 @@
+[Unit]
+Description=SNMPeye server (SNMP collector, /metrics, JSON API)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=snmpeye
+Group=snmpeye
+WorkingDirectory=/opt/snmpeye
+Environment=PYTHONPATH=/opt/snmpeye
+EnvironmentFile=/etc/snmpeye/env
+ExecStart=/usr/bin/python3 -m snmpeye serve -c /etc/snmpeye/snmpeye.toml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
