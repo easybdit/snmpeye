@@ -1,0 +1,28 @@
+{
+  "title": "SNMPeye overview",
+  "uid": "snmpeye-overview",
+  "schemaVersion": 39,
+  "timezone": "browser",
+  "time": { "from": "now-6h", "to": "now" },
+  "refresh": "1m",
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Devices up",
+      "gridPos": { "x": 0, "y": 0, "w": 8, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "sum(snmpeye_up)" }]
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "Agent load (1 min)",
+      "gridPos": { "x": 0, "y": 5, "w": 24, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "snmpeye_host_load1", "legendFormat": "{{host}}" }]
+    },
+    {
+      "id": 3, "type": "timeseries", "title": "Interface traffic out (bytes/s)",
+      "gridPos": { "x": 0, "y": 13, "w": 24, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "rate(snmpeye_if_out_octets[5m])", "legendFormat": "{{target}} if{{ifIndex}}" }]
+    }
+  ]
+}

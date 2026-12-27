@@ -1,0 +1,9 @@
+.git
+.github
+.deps
+.venv
+**/__pycache__
+tests
+ui
+deploy
+docker

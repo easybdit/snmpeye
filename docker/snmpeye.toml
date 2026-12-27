@@ -1,0 +1,44 @@
+# Container configuration. Listens on all container interfaces; the host port is limited to 127.0.0.1 in docker-compose.yml.
+
+[server]
+listen_host = "0.0.0.0"
+listen_port = 9810
+interval = 60
+
+[[agent]]
+name = "docker-host"
+token_env = "SNMPEYE_AGENT_TOKEN"
+
+# Example SNMP device. Remove it or edit it for your network.
+[[target]]
+name = "core-router"
+host = "192.0.2.1"
+community_env = "SNMPEYE_COMMUNITY_CORE"
+
+[[target.metric]]
+name = "sys_uptime_seconds"
+oid = "1.3.6.1.2.1.1.3.0"
+scale = 0.01
+
+[[target.metric]]
+name = "if_in_octets"
+oid = "1.3.6.1.2.1.2.2.1.10"
+type = "counter"
+walk = true
+label = "ifIndex"
+
+[[alert]]
+name = "device-down"
+metric = "up"
+op = "=="
+threshold = 0
+severity = "critical"
+description = "An SNMP device stopped answering."
+
+[[alert]]
+name = "host-high-load"
+metric = "host_load1"
+op = ">"
+threshold = 4
+severity = "warning"
+description = "1-minute load is above 4 on an agent host."
