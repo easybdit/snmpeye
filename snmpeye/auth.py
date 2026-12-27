@@ -74,19 +74,32 @@ class Sessions:
     def __init__(self, lifetime: float = SESSION_SECONDS):
         self._lifetime = lifetime
         self._lock = threading.Lock()
-        self._sessions: dict[str, tuple[float, float]] = {}  # sha256(id) -> (created, expiry)
+        self._sessions: dict[str, tuple[float, float, str, str]] = {}  # sha256(id) -> (created, expiry, role, user)
 
     @staticmethod
     def _key(session_id: str) -> str:
         return hashlib.sha256(session_id.encode("utf-8")).hexdigest()
 
-    def create(self) -> str:
+    def create(self, role: str = "admin", user: str = "admin") -> str:
         session_id = secrets.token_urlsafe(32)
         with self._lock:
             self._prune()
             now = time.time()
-            self._sessions[self._key(session_id)] = (now, now + self._lifetime)
+            self._sessions[self._key(session_id)] = (now, now + self._lifetime, role, user)
         return session_id
+
+    def info(self, session_id: str, not_before: float = 0.0) -> tuple[str, str] | None:
+        """(role, user) for a valid session, otherwise None."""
+        if not session_id:
+            return None
+        with self._lock:
+            entry = self._sessions.get(self._key(session_id))
+            if entry is None:
+                return None
+            created, expiry, role, user = entry
+            if expiry < time.time() or created < not_before:
+                return None
+            return role, user
 
     def valid(self, session_id: str, not_before: float = 0.0) -> bool:
         if not session_id:
@@ -95,7 +108,7 @@ class Sessions:
             entry = self._sessions.get(self._key(session_id))
             if entry is None:
                 return False
-            created, expiry = entry
+            created, expiry, _role, _user = entry
             return expiry >= time.time() and created >= not_before
 
     def revoke_all(self) -> None:
@@ -108,7 +121,7 @@ class Sessions:
 
     def _prune(self) -> None:
         now = time.time()
-        for key in [k for k, (_, exp) in self._sessions.items() if exp < now]:
+        for key in [k for k, (_, exp, _r, _u) in self._sessions.items() if exp < now]:
             del self._sessions[key]
 
 

@@ -196,13 +196,16 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             morsel = jar.get("snmpeye_session")
             return morsel.value if morsel else ""
 
-        def _session_ok(self) -> bool:
-            """A session counts only if it started after the last password change."""
+        def _session(self) -> tuple[str, str] | None:
+            """(role, user) of a valid session, or None. A session counts only if it started after the last password change."""
             floor = 0.0
             if devices is not None:
                 raw = devices.get_setting("password_changed_at")
                 floor = float(raw) if raw else 0.0
-            return sessions.valid(self._session_id(), not_before=floor)
+            return sessions.info(self._session_id(), not_before=floor)
+
+        def _session_ok(self) -> bool:
+            return self._session() is not None
 
         def _needs_setup(self) -> bool:
             return devices is not None and devices.get_setting("admin_password_hash") is None and not admin_token
@@ -218,9 +221,12 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             token = auth_header[7:] if auth_header.startswith("Bearer ") else ""
             if admin_token and token and hmac.compare_digest(token.encode(), admin_token.encode()):
                 return None
-            if self._session_ok():
+            current = self._session()
+            if current is not None:
                 if self.headers.get("X-Requested-With", "") != "snmpeye":
                     return 403, {"error": "missing X-Requested-With header"}
+                if current[0] != "admin":
+                    return 403, {"error": "a viewer can look but not change; ask an admin", "code": "forbidden"}
                 return None
             if self._needs_setup():
                 return 403, {"error": "setup required: open the page and run the setup wizard", "code": "setup_required"}
@@ -233,8 +239,11 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
         def _auth_route(self, method: str, path: str) -> None:
             address = self.client_address[0]
             if method == "GET" and path == "/api/v1/setup":
+                current = self._session()
                 return self._json(200, {"needs_setup": self._needs_setup(), "database": devices is not None,
-                                        "signed_in": self._session_ok()})
+                                        "signed_in": current is not None,
+                                        "role": current[0] if current else "",
+                                        "user": current[1] if current else ""})
             if method == "POST" and path == "/api/v1/setup":
                 if not self._needs_setup():
                     return self._json(409, {"error": "setup is already done"})
@@ -257,18 +266,27 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             if method == "POST" and path == "/api/v1/login":
                 if limiter.blocked(address):
                     return self._json(429, {"error": "too many failed attempts; wait 5 minutes"})
-                stored = devices.get_setting("admin_password_hash") if devices is not None else None
                 try:
                     body = self._read_json()
                 except StoreError as exc:
                     return self._json(422, {"error": str(exc)})
-                password = str(body.get("password", "")) if isinstance(body, dict) else ""
+                if not isinstance(body, dict):
+                    return self._json(422, {"error": "send password (and username for a viewer)"})
+                password = str(body.get("password", ""))
+                username = str(body.get("username", "") or "admin").strip()
+                if username == "admin":
+                    stored = devices.get_setting("admin_password_hash") if devices is not None else None
+                    role = "admin"
+                else:
+                    account = devices.get_user(username) if devices is not None else None
+                    stored = account["password_hash"] if account and not account["disabled"] else None
+                    role = account["role"] if account else "viewer"
                 if not stored or not authmod.verify_password(password, stored):
                     limiter.failed(address)
-                    return self._json(401, {"error": "wrong password"})
+                    return self._json(401, {"error": "wrong username or password"})
                 limiter.succeeded(address)
-                sid = sessions.create()
-                return self._json_cookie(200, {"ok": True}, self._cookie_header(sid, authmod.SESSION_SECONDS))
+                sid = sessions.create(role, username)
+                return self._json_cookie(200, {"ok": True, "role": role}, self._cookie_header(sid, authmod.SESSION_SECONDS))
             if method == "POST" and path == "/api/v1/recover":
                 if devices is None:
                     return self._json(404, {"error": "the database is not configured"})
@@ -366,6 +384,51 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 "history": history.stats() if history is not None else None,
                 "checks": checks,
             }
+
+        def _users_route(self, method: str, path: str) -> None:
+            if devices is None:
+                return self._json(404, {"error": "the database is not configured"})
+            denied = self._admin_error()
+            if denied:
+                return self._json(*denied)
+            rest = path[len("/api/v1/users"):].strip("/")
+            try:
+                if method == "GET" and not rest:
+                    return self._json(200, devices.list_users())
+                if method == "POST" and not rest:
+                    body = self._read_json()
+                    if not isinstance(body, dict):
+                        raise StoreError("request: send username, role and password")
+                    problem = authmod.check_new_password(str(body.get("password", "")), str(body.get("password", "")))
+                    if problem:
+                        raise StoreError(problem)
+                    created = devices.create_user(str(body.get("username", "")).strip(), authmod.hash_password(str(body["password"])),
+                                                  str(body.get("role", "viewer")))
+                    return self._json(201, created)
+                if method == "PUT" and rest:
+                    if rest == "admin":
+                        raise StoreError("the main administrator account cannot be changed here")
+                    body = self._read_json()
+                    if not isinstance(body, dict):
+                        raise StoreError("request: send role and/or disabled")
+                    kwargs = {}
+                    if "role" in body:
+                        kwargs["role"] = str(body["role"])
+                    if "disabled" in body:
+                        kwargs["disabled"] = body["disabled"] is True
+                    devices.update_user(rest, **kwargs)
+                    return self._json(200, {"username": rest, **{k: v for k, v in kwargs.items()}})
+                if method == "DELETE" and rest:
+                    if rest == "admin":
+                        raise StoreError("the main administrator account cannot be deleted")
+                    if devices.delete_user(rest):
+                        return self._send(204, b"", no_store=True)
+                    return self._json(404, {"error": "no such user"})
+                return self._json(404, {"error": "not found"})
+            except KeyError:
+                return self._json(404, {"error": "no such user"})
+            except StoreError as exc:
+                return self._json(422, {"error": str(exc)})
 
         def _discovery_route(self, method: str, path: str) -> None:
             rest = path[len("/api/v1/discovery"):].strip("/")
@@ -481,10 +544,14 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             path = urlsplit(self.path).path
             if path.startswith("/api/v1/devices"):
                 return self._device_route("PUT", path)
+            if path.startswith("/api/v1/users"):
+                return self._users_route("PUT", path)
             self._json(404, {"error": "not found"})
 
         def do_DELETE(self):  # noqa: N802
             path = urlsplit(self.path).path
+            if path.startswith("/api/v1/users"):
+                return self._users_route("DELETE", path)
             if path.startswith("/api/v1/registered-agents"):
                 return self._agent_route("DELETE", path)
             if path.startswith("/api/v1/templates"):
@@ -570,6 +637,8 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 self._template_route("GET", path)
             elif path.startswith("/api/v1/discovery"):
                 self._discovery_route("GET", path)
+            elif path.startswith("/api/v1/users"):
+                self._users_route("GET", path)
             elif path.startswith("/api/v1/devices"):
                 self._device_route("GET", path)
             elif path.startswith("/api/"):
@@ -589,6 +658,8 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 return self._template_route("POST", path)
             if path.startswith("/api/v1/discovery"):
                 return self._discovery_route("POST", path)
+            if path.startswith("/api/v1/users"):
+                return self._users_route("POST", path)
             if path.startswith("/api/v1/devices"):
                 return self._device_route("POST", path)
             if self.path != "/api/ingest":

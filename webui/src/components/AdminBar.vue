@@ -6,6 +6,7 @@ import { store, refresh } from "../lib/store.js";
 import { t } from "../lib/i18n.js";
 
 const password = ref("");
+const username = ref("");
 const msg = ref("");
 const showRecover = ref(false);
 const recover = ref({ code: "", password: "", confirm: "" });
@@ -13,7 +14,7 @@ const recover = ref({ code: "", password: "", confirm: "" });
 async function signIn() {
   msg.value = "";
   try {
-    await api("POST", "/api/v1/login", { password: password.value });
+    await api("POST", "/api/v1/login", { password: password.value, username: username.value || "admin" });
     password.value = "";
     await refresh();
   } catch (err) {
@@ -49,6 +50,7 @@ async function signOut() {
 
     <form v-else-if="!showRecover" class="flex flex-wrap items-center gap-3" @submit.prevent="signIn">
       <span class="text-sm text-slate-600 dark:text-slate-300">{{ t("login.needed") }}</span>
+      <input v-model="username" autocomplete="username" class="input max-w-[10rem]" :placeholder="t('login.username')" :aria-label="t('login.username')" />
       <input v-model="password" type="password" required autocomplete="current-password" class="input max-w-xs" :placeholder="t('login.password')" :aria-label="t('login.password')" />
       <button type="submit" class="btn btn-primary">{{ t("login.submit") }}</button>
       <button type="button" class="btn" @click="showRecover = true">{{ t("login.forgot") }}</button>

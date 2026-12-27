@@ -193,5 +193,19 @@
   "inv.csv": "Download CSV",
   "inv.summary": "{total} devices: {up} up, {down} down, {notPolled} not polled yet.",
   "inv.interfaces": "Interfaces",
-  "inv.cpu": "CPU"
+  "inv.cpu": "CPU",
+  "login.username": "Username (admin)",
+  "users.title": "Users",
+  "users.intro": "Viewers can look at devices, graphs, alerts and reports, but cannot change anything. Admins can do everything.",
+  "users.username": "Username",
+  "users.role": "Role",
+  "users.viewer": "viewer",
+  "users.admin": "admin",
+  "users.password": "One-time password (12+ characters)",
+  "users.create": "Add user",
+  "users.created": "User added.",
+  "users.none": "No other users yet.",
+  "users.enable": "Enable",
+  "users.disable": "Disable",
+  "users.confirmDelete": "Delete user {name}?"
 }

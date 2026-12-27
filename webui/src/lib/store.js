@@ -9,6 +9,7 @@ export const store = reactive({
   agents: [],
   alerts: { active: [], history: [] },
   signedIn: false,
+  role: "",             // "admin" or "viewer" when signed in
   error: "",
   updatedAt: 0,
   recoveryCode: null,   // shown once after setup or reset
@@ -20,6 +21,7 @@ export async function refresh() {
   try {
     store.setup = await get("/api/v1/setup");
     store.signedIn = !!store.setup.signed_in;
+    store.role = store.setup.role || "";
     if (store.setup.needs_setup) {
       store.status = await get("/api/v1/status").catch(() => store.status);
       store.updatedAt = Date.now();

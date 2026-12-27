@@ -254,3 +254,17 @@ Errors are JSON: `{"error": "message"}`.
 | 409 | For example, setup already done. |
 | 422 | The input is invalid. The message names the field. |
 | 429 | Too many failed sign-ins. Wait five minutes. |
+
+
+## Users (admin only)
+
+Sign-in takes `{"username", "password"}`. The username `admin` is the main administrator (the setup password). Other accounts have a role: `viewer` (read-only) or `admin`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/users` | List accounts (no password hashes). |
+| POST | `/api/v1/users` | `{"username", "role", "password"}`. Username `admin` is reserved. Maximum 50 accounts. |
+| PUT | `/api/v1/users/<name>` | `{"role"}` and/or `{"disabled": true/false}`. The `admin` account cannot be changed here. |
+| DELETE | `/api/v1/users/<name>` | Delete. Returns 204. |
+
+A viewer gets 403 on every write and on discovery. Reads (devices, inventory, graphs, alerts, reports) are allowed for both roles.

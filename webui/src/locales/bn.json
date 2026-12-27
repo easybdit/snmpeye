@@ -193,5 +193,19 @@
   "inv.csv": "CSV নামান",
   "inv.summary": "{total}টি ডিভাইস: {up}টি চালু, {down}টি বন্ধ, {notPolled}টি এখনো পোল হয়নি।",
   "inv.interfaces": "Interface",
-  "inv.cpu": "CPU"
+  "inv.cpu": "CPU",
+  "login.username": "ইউজারনেম (admin)",
+  "users.title": "ব্যবহারকারী",
+  "users.intro": "Viewer শুধু দেখতে পারবে: ডিভাইস, graph, alert আর report। কিছু বদলাতে পারবে না। Admin সবকিছু করতে পারবে।",
+  "users.username": "ইউজারনেম",
+  "users.role": "ভূমিকা",
+  "users.viewer": "viewer (দেখা)",
+  "users.admin": "admin (সব)",
+  "users.password": "এক-বারের পাসওয়ার্ড (১২+ অক্ষর)",
+  "users.create": "ব্যবহারকারী যোগ করুন",
+  "users.created": "ব্যবহারকারী যোগ হয়েছে।",
+  "users.none": "আর কোনো ব্যবহারকারী নেই।",
+  "users.enable": "চালু",
+  "users.disable": "বন্ধ",
+  "users.confirmDelete": "ব্যবহারকারী {name} মুছবেন?"
 }

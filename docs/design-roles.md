@@ -1,6 +1,6 @@
 # Design: admin and viewer roles
 
-Status: **proposal**. No code yet. Items marked **[decide]** need an answer before implementation.
+Status: **implemented** (decisions taken: viewers see host names and IP addresses; viewers do not see discovery; audit log later; maximum 50 accounts; no self-registration; 12-hour sessions for both roles).
 
 ## Goal
 

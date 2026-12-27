@@ -46,6 +46,16 @@ CREATE TABLE IF NOT EXISTS devices (
 );
 """
 
+USERS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    username       TEXT PRIMARY KEY,
+    password_hash  TEXT NOT NULL,
+    role           TEXT NOT NULL DEFAULT 'viewer',
+    disabled       INTEGER NOT NULL DEFAULT 0,
+    created_at     INTEGER NOT NULL
+);
+"""
+
 TEMPLATES_SCHEMA = """
 CREATE TABLE IF NOT EXISTS templates (
     name         TEXT PRIMARY KEY,
@@ -93,6 +103,13 @@ MYSQL_SCHEMA = [
     """CREATE TABLE IF NOT EXISTS agents (
         name VARCHAR(63) PRIMARY KEY,
         token_hash VARCHAR(64) NOT NULL UNIQUE,
+        created_at BIGINT NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS users (
+        username VARCHAR(63) PRIMARY KEY,
+        password_hash VARCHAR(255) NOT NULL,
+        role VARCHAR(16) NOT NULL DEFAULT 'viewer',
+        disabled TINYINT NOT NULL DEFAULT 0,
         created_at BIGINT NOT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
     """CREATE TABLE IF NOT EXISTS templates (
@@ -280,7 +297,7 @@ class _Database:
             self.upsert_setting = ("INSERT INTO settings (key, value) VALUES (?, ?)"
                                    " ON CONFLICT(key) DO UPDATE SET value = excluded.value")
             self.insert_ignore = "INSERT OR IGNORE INTO"
-            self.schema = [SCHEMA, SETTINGS_SCHEMA, AGENTS_SCHEMA, TEMPLATES_SCHEMA]
+            self.schema = [SCHEMA, SETTINGS_SCHEMA, AGENTS_SCHEMA, TEMPLATES_SCHEMA, USERS_SCHEMA]
         self._create_tables()
         self.commit()
 
@@ -360,6 +377,66 @@ class DeviceStore:
         with self._lock:
             row = self._db.execute("SELECT name FROM agents WHERE token_hash = ?", (self._token_hash(token),)).fetchone()
         return row["name"] if row else None
+
+    # ------------------------------------------------------------ users (viewer and admin accounts)
+
+    ROLES = ("admin", "viewer")
+    MAX_USERS = 50
+
+    def list_users(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute("SELECT username, role, disabled, created_at FROM users ORDER BY username").fetchall()
+        return [{"username": r["username"], "role": r["role"], "disabled": bool(r["disabled"]),
+                 "created_at": r["created_at"]} for r in rows]
+
+    def get_user(self, username: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._db.execute("SELECT username, password_hash, role, disabled FROM users WHERE username = ?",
+                                   (username,)).fetchone()
+        if not row:
+            return None
+        return {"username": row["username"], "password_hash": row["password_hash"], "role": row["role"],
+                "disabled": bool(row["disabled"])}
+
+    def create_user(self, username: str, password_hash: str, role: str) -> dict[str, Any]:
+        if not NAME_RE.match(username):
+            raise StoreError("username: 1 to 63 letters, digits, '.', '_' or '-'")
+        if username.lower() == "admin":
+            raise StoreError("username: 'admin' is reserved for the main administrator")
+        if role not in self.ROLES:
+            raise StoreError("role: admin or viewer")
+        with self._lock:
+            count = self._db.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"]
+            if count >= self.MAX_USERS:
+                raise StoreError(f"users: at most {self.MAX_USERS} accounts")
+            try:
+                self._db.execute("INSERT INTO users (username, password_hash, role, disabled, created_at) VALUES (?,?,?,?,?)",
+                                 (username, password_hash, role, 0, int(time.time())))
+                self._db.commit()
+            except self._db.IntegrityError:
+                raise StoreError(f"username: {username!r} already exists")
+        return {"username": username, "role": role, "disabled": False}
+
+    def update_user(self, username: str, *, role: str | None = None, disabled: bool | None = None,
+                    password_hash: str | None = None) -> None:
+        if self.get_user(username) is None:
+            raise KeyError(username)
+        if role is not None and role not in self.ROLES:
+            raise StoreError("role: admin or viewer")
+        with self._lock:
+            if role is not None:
+                self._db.execute("UPDATE users SET role = ? WHERE username = ?", (role, username))
+            if disabled is not None:
+                self._db.execute("UPDATE users SET disabled = ? WHERE username = ?", (int(disabled), username))
+            if password_hash is not None:
+                self._db.execute("UPDATE users SET password_hash = ? WHERE username = ?", (password_hash, username))
+            self._db.commit()
+
+    def delete_user(self, username: str) -> bool:
+        with self._lock:
+            cur = self._db.execute("DELETE FROM users WHERE username = ?", (username,))
+            self._db.commit()
+        return cur.rowcount > 0
 
     # ------------------------------------------------------------ settings
 

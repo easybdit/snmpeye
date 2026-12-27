@@ -5,6 +5,8 @@ All notable changes are listed here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Admin and viewer roles. A viewer can look at devices, graphs, alerts, inventory and reports, but cannot change anything or start discovery. Admins manage accounts on the Devices page (Users panel) or through `/api/v1/users`.
+- Sign-in takes a username (`admin` for the main account). Design: `docs/design-roles.md`.
 - Network discovery: an admin scans a CIDR or start-end range (at most 1024 addresses) with up to 10 SNMP communities. The scan needs a confirmation tick, and nothing is added until you click Add. API: `POST /api/v1/discovery`, `GET /api/v1/discovery/<id>`. Vendors are named from sysObjectID. Communities are not stored or returned. A responsible-use policy is in `docs/responsible-use.md`.
 - MariaDB and MySQL support for the device database (optional, `pip install "snmpeye[mysql]"`). Set `database = "env:SNMPEYE_DATABASE_URL"`. SQLite stays the default and existing SQLite data is unchanged.
 

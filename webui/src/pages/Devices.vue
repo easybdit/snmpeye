@@ -8,8 +8,10 @@ import { localTime } from "../lib/format.js";
 import AdminBar from "../components/AdminBar.vue";
 import StatusPill from "../components/StatusPill.vue";
 import DiscoveryPanel from "../components/DiscoveryPanel.vue";
+import UsersPanel from "../components/UsersPanel.vue";
 
 const BUILTIN = ["standard-router", "linux-snmpd"];
+const canWrite = computed(() => store.signedIn && store.role === "admin");;
 const devices = ref([]);
 const agents = ref([]);
 const templates = ref([]);
@@ -54,7 +56,7 @@ function syncForm() {
 }
 
 async function saveDevice() {
-  if (!store.signedIn) return say("bad", t("admin.needToken"));
+  if (!canWrite.value) return say("bad", t("admin.needToken"));
   busy.value = true;
   const body = { ...form.value, port: Number(form.value.port), timeout: Number(form.value.timeout), retries: Number(form.value.retries) };
   if (!body.community) delete body.community;
@@ -73,7 +75,7 @@ async function saveDevice() {
 }
 
 async function testDevice() {
-  if (!store.signedIn) return say("bad", t("admin.needToken"));
+  if (!canWrite.value) return say("bad", t("admin.needToken"));
   busy.value = true;
   try {
     const r = await api("POST", "/api/v1/devices/" + encodeURIComponent(form.value.name) + "/test");
@@ -86,7 +88,7 @@ async function testDevice() {
 }
 
 async function deleteDevice() {
-  if (!store.signedIn) return say("bad", t("admin.needToken"));
+  if (!canWrite.value) return say("bad", t("admin.needToken"));
   if (!window.confirm(t("confirm.delete", { name: form.value.name }))) return;
   try {
     await api("DELETE", "/api/v1/devices/" + encodeURIComponent(form.value.name));
@@ -164,14 +166,14 @@ watch([current, creating, devices], syncForm, { immediate: true });
         <h1 class="text-2xl font-bold tracking-tight">{{ t("devices.title") }}</h1>
         <p class="text-sm text-slate-500">{{ t("devices.intro") }}</p>
       </div>
-      <a href="#/devices/new" class="btn btn-primary">{{ t("devices.add") }}</a>
+      <a v-if="canWrite" href="#/devices/new" class="btn btn-primary">{{ t("devices.add") }}</a>
     </div>
 
     <p v-if="flash.text" class="rounded-xl px-4 py-3 text-sm" :class="flash.kind === 'ok' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300'">{{ flash.text }}</p>
 
-    <section v-if="creating || current" class="card">
+    <section v-if="(creating || current) && canWrite" class="card">
       <h2 class="mb-4 text-base font-semibold">{{ t(editing ? 'devices.edit' : 'devices.add') }}</h2>
-      <p v-if="!store.signedIn" class="mb-4 text-sm text-slate-500">{{ t('admin.needToken') }}</p>
+      <p v-if="!canWrite" class="mb-4 text-sm text-slate-500">{{ t('admin.needToken') }}</p>
       <form class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" autocomplete="off" @submit.prevent="saveDevice">
         <label><span class="label">{{ t("form.name") }}</span><input v-model="form.name" :readonly="editing" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,62}" class="input" /></label>
         <label><span class="label">{{ t("form.host") }}</span><input v-model="form.host" required placeholder="192.0.2.1" class="input" /></label>
@@ -220,7 +222,8 @@ watch([current, creating, devices], syncForm, { immediate: true });
       </div>
     </section>
 
-    <DiscoveryPanel @added="load" />
+    <DiscoveryPanel v-if="canWrite" @added="load" />
+    <UsersPanel v-if="canWrite" />
 
     <section class="card">
       <div class="overflow-x-auto">
@@ -249,7 +252,7 @@ watch([current, creating, devices], syncForm, { immediate: true });
         <p class="text-xs text-amber-700 dark:text-amber-300">{{ t("agents.tokenNote") }}</p>
         <button class="btn btn-primary" @click="store.newAgentToken = null">{{ t("recovery.saved") }}</button>
       </div>
-      <form v-if="store.signedIn" class="flex flex-wrap items-end gap-3" @submit.prevent="createAgent">
+      <form v-if="canWrite" class="flex flex-wrap items-end gap-3" @submit.prevent="createAgent">
         <label class="min-w-[14rem] flex-1"><span class="label">{{ t("agents.name") }}</span><input v-model="agentName" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,62}" placeholder="web-1" class="input" /></label>
         <button type="submit" class="btn btn-primary">{{ t("agents.create") }}</button>
       </form>
@@ -259,7 +262,7 @@ watch([current, creating, devices], syncForm, { immediate: true });
           <thead><tr><th class="th">{{ t("table.host") }}</th><th class="th">{{ t("agents.created") }}</th><th class="th"></th></tr></thead>
           <tbody>
             <tr v-for="a in agents" :key="a.name"><td class="td font-semibold">{{ a.name }}</td><td class="td">{{ localTime(a.created_at) }}</td>
-              <td class="td text-right"><button v-if="store.signedIn" class="btn btn-danger" @click="removeAgent(a.name)">{{ t("form.delete") }}</button></td></tr>
+              <td class="td text-right"><button v-if="canWrite" class="btn btn-danger" @click="removeAgent(a.name)">{{ t("form.delete") }}</button></td></tr>
             <tr v-if="!agents.length"><td colspan="3" class="py-6 text-center text-sm text-slate-500">{{ t("agents.none") }}</td></tr>
           </tbody>
         </table>
@@ -271,7 +274,7 @@ watch([current, creating, devices], syncForm, { immediate: true });
         <h2 class="text-base font-semibold">{{ t("tpl.title") }}</h2>
         <p class="text-sm text-slate-500">{{ t("tpl.intro") }}</p>
       </div>
-      <form v-if="store.signedIn" class="grid gap-4 sm:grid-cols-2" @submit.prevent="createTemplate">
+      <form v-if="canWrite" class="grid gap-4 sm:grid-cols-2" @submit.prevent="createTemplate">
         <label><span class="label">{{ t("tpl.name") }}</span><input v-model="tplForm.name" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,62}" class="input" /></label>
         <label><span class="label">{{ t("tpl.description") }}</span><input v-model="tplForm.description" maxlength="200" class="input" /></label>
         <label class="sm:col-span-2"><span class="label">{{ t("tpl.metrics") }}</span>
@@ -287,7 +290,7 @@ watch([current, creating, devices], syncForm, { immediate: true });
           <thead><tr><th class="th">{{ t("tpl.name") }}</th><th class="th">{{ t("tpl.description") }}</th><th class="th">{{ t("tpl.count") }}</th><th class="th"></th></tr></thead>
           <tbody>
             <tr v-for="x in templates" :key="x.name"><td class="td font-semibold">{{ x.name }}</td><td class="td text-slate-500">{{ x.description || '-' }}</td><td class="td">{{ x.metrics.length }}</td>
-              <td class="td text-right"><button v-if="store.signedIn" class="btn btn-danger" @click="removeTemplate(x.name)">{{ t("form.delete") }}</button></td></tr>
+              <td class="td text-right"><button v-if="canWrite" class="btn btn-danger" @click="removeTemplate(x.name)">{{ t("form.delete") }}</button></td></tr>
             <tr v-if="!templates.length"><td colspan="4" class="py-6 text-center text-sm text-slate-500">{{ t("tpl.none") }}</td></tr>
           </tbody>
         </table>

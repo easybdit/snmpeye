@@ -83,7 +83,7 @@ onUnmounted(() => clearInterval(poll));
       <p class="text-sm text-slate-500">{{ t("discover.intro") }}</p>
     </div>
 
-    <p v-if="!store.signedIn" class="text-sm text-slate-500">{{ t("agents.signInFirst") }}</p>
+    <p v-if="!(store.signedIn && store.role === 'admin')" class="text-sm text-slate-500">{{ t("agents.signInFirst") }}</p>
 
     <form v-else class="grid gap-4 sm:grid-cols-2" @submit.prevent="start">
       <label><span class="label">{{ t("discover.range") }}</span>
