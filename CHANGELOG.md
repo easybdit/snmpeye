@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Fixed
+- CI looked for a UI file that no longer exists, so every run failed after the tests. It now builds the UI and checks that the committed files match.
 - **Real devices were shown as down.** Both built-in profiles read the uptime, which the net-snmp tools print as `0:0:20:33.45`, and SNMPeye could not read that. Found with a real `snmpd`; earlier tests used a fake `snmpget`.
 - A value that a device does not have no longer marks the whole device as down.
 - RPM: the service pointed to a folder that does not exist, and its user was not created.

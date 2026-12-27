@@ -12,6 +12,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         python: ["3.11", "3.12", "3.13", "3.14"]
     steps:
@@ -23,7 +24,16 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y snmp
       - name: Run tests
         run: python -m unittest discover -s tests -v
-      - name: Check UI script syntax
-        run: |
-          sudo apt-get install -y nodejs
-          node --check ui/app.js
+
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the UI
+        working-directory: webui
+        run: npm ci && npm run build
+      - name: The committed ui/ folder matches its source
+        run: test -z "$(git status --porcelain ui)" || { git status --short ui; exit 1; }
