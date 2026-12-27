@@ -10,6 +10,7 @@ The UI is available in English and Bangla, and new languages are easy to add.
 - **Alerts:** threshold rules, with notifications by webhook, Slack, Telegram or email. Only state changes send a message.
 - **JSON API:** `/api/v1/targets`, `/api/v1/agents`, `/api/v1/alerts`.
 - **UI:** a separate static page in [ui/](ui/). It needs no build step and uses only the API.
+- **Device profiles:** ready-made metric sets for routers and Linux servers, built only from published standards. See [docs/profiles.md](docs/profiles.md).
 - **Light footprint:** Python 3.11+ standard library only. SNMP uses the net-snmp tools.
 
 ## Install

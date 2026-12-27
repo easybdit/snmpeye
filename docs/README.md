@@ -5,6 +5,7 @@
 | [Getting started](getting-started.md) | everyone | Install, first run, first device |
 | [Configuration](configuration.md) | operators | Every setting in `snmpeye.toml` |
 | [SNMP devices](snmp-devices.md) | network engineers | SNMP v2c and v3 setup, common OIDs, examples |
+| [Device profiles](profiles.md) | everyone | Ready-made metric sets for routers and Linux servers |
 | [Host agent](agent.md) | Linux admins | Installing the push agent on hosts |
 | [Alerts](alerts.md) | operators | Rules, severities, notifiers (webhook, Slack, Telegram, email) |
 | [Metrics](metrics.md) | Prometheus and Grafana users | Metric names, labels, example queries |

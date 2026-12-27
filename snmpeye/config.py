@@ -101,9 +101,19 @@ def _parse_target(raw: dict, index: int) -> TargetSpec:
         priv_protocol=str(raw.get("priv_protocol", "")),
         priv_pass=_secret(raw, "priv_pass", "priv_pass_env", where) if raw.get("priv_pass_env") or raw.get("priv_pass") else "",
     )
-    metrics = [_parse_metric(m, where) for m in raw.get("metric", [])]
+    from . import profiles
+
+    profile = raw.get("profile")
+    profile_metrics: list[dict] = []
+    if profile is not None:
+        try:
+            profile_metrics = profiles.metrics_for(str(profile))
+        except KeyError as exc:
+            known = ", ".join(profiles.names())
+            raise ConfigError(f"{where}: unknown profile {profile!r} (known: {known})") from exc
+    metrics = [_parse_metric(m, where) for m in profile_metrics + list(raw.get("metric", []))]
     if not metrics:
-        raise ConfigError(f"{where}: needs at least one [[target.metric]]")
+        raise ConfigError(f"{where}: needs a profile or at least one [[target.metric]]")
     return TargetSpec(name=name, snmp=snmp, metrics=metrics)
 
 

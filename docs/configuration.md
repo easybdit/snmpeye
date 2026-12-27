@@ -8,7 +8,7 @@ The file has these sections:
 |---|---|---|
 | `[server]` | no | HTTP address, poll interval, worker count |
 | `[[agent]]` | yes | One entry per Linux host that pushes metrics |
-| `[[target]]` | yes | One entry per SNMP device |
+| `[[target]]` | yes | One entry per SNMP device (may use a `profile`) |
 | `[[target.metric]]` | yes, inside a target | One entry per OID to read |
 | `[[alert]]` | yes | Alert rules |
 | `[[notifier]]` | yes | Where alert messages go |
@@ -48,6 +48,7 @@ One entry for each SNMP device.
 | `retries` | `1` | Retries after a timeout. |
 | `community_env` | | v1 and v2c: name of the variable holding the community. |
 | `community` | `public` | v1 and v2c: the community written in the file. Avoid in production. |
+| `profile` | | Name of a ready-made metric set, for example `standard-router`. See [Device profiles](profiles.md). Its metrics come before your own `[[target.metric]]` blocks. |
 | `user` | | v3: SNMP user name. |
 | `auth_protocol` | `SHA` | v3: `MD5` or `SHA`. Other values are passed to net-snmp as they are. |
 | `auth_pass_env` | | v3: variable holding the authentication password. |

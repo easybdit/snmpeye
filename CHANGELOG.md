@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- Device profiles `standard-router` and `linux-snmpd` (standard OIDs only) and `snmpeye profiles` command.
+
 ### Documentation
 - Full documentation in `docs/`: getting started, configuration, SNMP devices, host agent, alerts, metrics, HTTP API, troubleshooting and development.
 

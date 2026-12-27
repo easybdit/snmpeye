@@ -68,6 +68,17 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_profiles(args: argparse.Namespace) -> int:
+    from . import profiles
+
+    for name in profiles.names():
+        entry = profiles.PROFILES[name]
+        print(f"{name}\n    {entry['description']}")
+        for m in entry["metrics"]:
+            print(f"    - {m['name']}  {m['oid']}" + ("  (walk)" if m.get("walk") else ""))
+    return 0
+
+
 def cmd_agent(args: argparse.Namespace) -> int:
     token = os.environ.get(args.token_env, "")
     if not token:
@@ -96,6 +107,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("serve", help="run the collector and HTTP server")
     p.add_argument("-c", "--config", required=True)
     p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("profiles", help="list ready-made device profiles")
+    p.set_defaults(func=cmd_profiles)
 
     p = sub.add_parser("agent", help="push host metrics to a server")
     p.add_argument("--server", required=True, help="e.g. https://monitor.example.com")
