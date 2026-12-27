@@ -84,17 +84,15 @@ echo "snmpeye is running."
 
 if command -v curl >/dev/null 2>&1; then
   status_json="$(curl -fsS -m 10 "$API/api/v1/status" || true)"
-  if [ -z "$status_json" ]; then
-    fail "the local API did not answer at $API"
-  fi
-  printf '%s' "$status_json" | python3 -c '
+  [ -n "$status_json" ] || fail "the local API did not answer at $API"
+  printf '%s\n' "$status_json" | python3 - <<'PY'
 import json, sys
 d = json.load(sys.stdin)
 print("version:", d.get("version"), "| devices:", d.get("targets"), "| up:", d.get("targets_up"))
+marks = {True: "OK  ", False: "FAIL", None: "--  "}
 for c in d.get("checks", []):
-    mark = {True: "OK  ", False: "FAIL", None: "--  "}[c.get("ok")]
-    print(f"  [{mark}] {c.get(\"id\")}: {c.get(\"detail\")}")
-'
+    print("  [" + marks[c.get("ok")] + "] " + c.get("id", "") + ": " + c.get("detail", ""))
+PY
 fi
 
 cat <<MSG

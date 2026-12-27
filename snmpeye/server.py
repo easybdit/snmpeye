@@ -294,8 +294,14 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                     checks.append({"id": "database", "ok": True, "detail": f"{count} devices stored"})
                 except Exception as exc:  # report, never crash the status page
                     checks.append({"id": "database", "ok": False, "detail": str(exc)})
-            checks.append({"id": "admin_token", "ok": bool(admin_token),
-                           "detail": "set" if admin_token else "not set: changes via UI/API are refused"})
+            if admin_token:
+                token_check = {"id": "admin_token", "ok": True, "detail": "admin token set (scripts and API)"}
+            elif devices is not None and devices.get_setting("admin_password_hash") is not None:
+                token_check = {"id": "admin_token", "ok": True, "detail": "admin password set in the wizard"}
+            else:
+                token_check = {"id": "admin_token", "ok": False,
+                               "detail": "no admin password yet: create it in the setup wizard"}
+            checks.append(token_check)
             checks.append({"id": "polling", "ok": (up == len(results) and len(results) > 0) if results else None,
                            "detail": f"{up} of {len(results)} devices answering" if results else "no devices yet"})
             fresh_agents = [a for a in agents if not a["stale"]]
