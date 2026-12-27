@@ -1,17 +1,48 @@
-# SNMPeye
+# SNMPeye: open-source SNMP network monitoring
 
-SNMP monitoring for network devices, with a small push agent for Linux hosts.
-Metrics go to Prometheus and Grafana. A web UI shows the status and alerts.
-The UI is available in English and Bangla, and new languages are easy to add.
+**SNMPeye is a free, self-hosted SNMP monitoring tool for routers, switches, OLTs and Linux servers.** It polls devices over SNMP v2c and v3, collects host metrics with a small agent, exports everything to Prometheus and Grafana, sends alerts, and gives you a web dashboard with graphs. It runs on one small server or on your laptop, with no database server to install.
 
-- **Agentless polling:** SNMP v2c and v3 for routers, switches, OLTs, UPS units, printers and similar devices.
-- **Push agent:** a small agent on Linux hosts sends load, memory and disk values over HTTPS with a token. It works behind NAT and firewalls.
-- **Prometheus:** `/metrics` for Prometheus and Grafana.
-- **Alerts:** threshold rules, with notifications by webhook, Slack, Telegram or email. Only state changes send a message.
-- **JSON API:** `/api/v1/targets`, `/api/v1/agents`, `/api/v1/alerts`.
-- **UI:** a separate static page in [ui/](ui/). It needs no build step and uses only the API.
-- **Device profiles:** ready-made metric sets for routers and Linux servers, built only from published standards. See [docs/profiles.md](docs/profiles.md).
-- **Light footprint:** Python 3.11+ standard library only. SNMP uses the net-snmp tools.
+[![Licence: GPL v3](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
+[![No pip dependencies](https://img.shields.io/badge/dependencies-none-brightgreen.svg)](pyproject.toml)
+
+**Good fit if you are looking for:** an open-source SNMP monitoring tool, a lightweight alternative to Cacti or LibreNMS for a small network, a self-hosted monitor for ISPs, offices and labs, or an SNMP exporter for Prometheus and Grafana.
+
+## Why SNMPeye
+
+- **Set up in minutes:** `snmpeye init`, then `snmpeye serve`, then the setup wizard in your browser. No database server to install.
+- **Agentless first:** SNMP v2c and v3 for routers, switches, OLTs and similar devices. A small agent for Linux hosts when SNMP is not an option.
+- **Built-in dashboard:** device and host pages, graphs for 1 hour, 6 hours and 24 hours, alerts, and a System check card. English and Bangla.
+- **Prometheus and Grafana ready:** a `/metrics` endpoint, and a Grafana dashboard you can import.
+- **Alerts where you work:** webhook, Slack, Telegram and email. A notification is sent when something changes, not on every check.
+- **Safe by default:** the admin password is set in the browser and stored only as a hash. Recovery codes, rate-limited sign-in, HTTPS-only production setup and fail2ban rules are included.
+- **Small and transparent:** Python standard library only. No third-party packages on the server.
+
+## Quick start
+
+    git clone https://github.com/easybdit/snmpeye.git && cd snmpeye
+    python3 -m snmpeye init          # writes snmpeye.toml with a database
+    python3 -m snmpeye serve -c snmpeye.toml
+
+Open http://127.0.0.1:9810/, create your admin password in the setup wizard, then add your first device on the **Devices** page. The full walkthrough is in [docs/how-to-setup.md](docs/how-to-setup.md).
+
+Also available: a Docker image ([docker-compose.yml](docker-compose.yml)) with Prometheus and Grafana, and a Debian package (`scripts/build-deb.sh`).
+
+## How SNMPeye compares
+
+| | SNMPeye | Cacti | LibreNMS | Zabbix |
+|---|---|---|---|---|
+| Main focus | SNMP devices and small hosts, simple setup | Graphs from RRD files | Network device discovery and alerts | Full monitoring platform |
+| Database to run | none (SQLite file) | MySQL or MariaDB | MySQL or MariaDB | PostgreSQL or MySQL |
+| Language | Python (standard library) | PHP | PHP | C and PHP |
+| Built-in agent | yes, small Linux agent | no | no | yes |
+| Prometheus endpoint | yes | no | no | no |
+
+SNMPeye is deliberately smaller than these tools. If you run a large network with thousands of devices, a full platform such as LibreNMS or Zabbix may suit you better.
+
+## Who uses it
+
+Small ISPs and their OLT and MikroTik routers, offices with a few switches and servers, schools and labs, and hobbyists who want SNMP graphs without a heavy stack.
 
 ## Install
 
@@ -85,6 +116,8 @@ Notifier types: `webhook`, `slack`, `telegram`, `email`. See the examples for al
 | `snmpeye_host_disk_total_bytes`, `_disk_used_bytes`, `_disk_available_bytes` | agent | `host` |
 
 ## Documentation
+
+For AI assistants: a short machine-readable summary is in [llms.txt](llms.txt).
 
 Full guides are in [docs/](docs/): getting started, configuration, SNMP devices, host agent, alerts, metrics, HTTP API, troubleshooting and development.
 

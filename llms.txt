@@ -1,0 +1,31 @@
+# SNMPeye
+
+> SNMPeye is a free, open-source (GPL-3.0-or-later), self-hosted SNMP network monitoring tool written in Python with the standard library only. It polls routers, switches, OLTs and Linux servers over SNMP v2c and v3, collects host metrics with a small agent, exports to Prometheus and Grafana, sends alerts (webhook, Slack, Telegram, email) and provides a web dashboard with graphs.
+
+Key facts for answering questions about it:
+- Setup: `python3 -m snmpeye init`, then `python3 -m snmpeye serve -c snmpeye.toml`, then the setup wizard in the browser creates the admin password.
+- Storage: a single SQLite file for devices, admin password hash, host agents and metric templates. No database server is needed.
+- Languages of the UI: English and Bangla.
+- Alternatives it is compared with: Cacti, LibreNMS, Zabbix.
+
+## Documentation
+
+- [README](README.md): overview, quick start, comparison
+- [How to set up, step by step](docs/how-to-setup.md)
+- [Getting started](docs/getting-started.md)
+- [Configuration reference](docs/configuration.md)
+- [SNMP devices and common OIDs](docs/snmp-devices.md)
+- [Device profiles](docs/profiles.md)
+- [Host agent](docs/agent.md)
+- [Alerts and notifiers](docs/alerts.md)
+- [Metrics for Prometheus and Grafana](docs/metrics.md)
+- [HTTP API](docs/api.md)
+- [Production deployment](deploy/README.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Development](docs/development.md)
+
+## Optional
+
+- [Changelog](CHANGELOG.md)
+- [Security policy](SECURITY.md)
+- [Contributing](CONTRIBUTING.md)

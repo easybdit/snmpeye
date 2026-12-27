@@ -81,6 +81,44 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+INIT_TEMPLATE = """# SNMPeye configuration, created by "snmpeye init".
+# Secrets are never written here. Keep them in environment variables or in /etc/snmpeye/env.
+
+[server]
+listen_host = "127.0.0.1"    # use 0.0.0.0 only behind a firewall or reverse proxy
+listen_port = 9810
+interval = 60                # seconds between polls
+database = "{database}"      # devices, admin password and agents are stored here
+admin_token_env = "SNMPEYE_ADMIN_TOKEN"   # optional, for scripts
+
+# Devices can be added in the web UI (Devices page). Add more here if you like:
+#
+# [[target]]
+# name = "core-router"
+# host = "192.0.2.1"
+# community_env = "SNMPEYE_COMMUNITY_CORE"
+# profile = "standard-router"
+"""
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    """Write a starter configuration. Refuses to overwrite an existing file unless --force is given."""
+    import os as _os
+    if _os.path.exists(args.output) and not args.force:
+        print(f"error: {args.output} already exists (use --force to replace it)", file=sys.stderr)
+        return 1
+    database = _os.path.abspath(args.database)
+    with open(args.output, "w", encoding="utf-8") as fh:
+        fh.write(INIT_TEMPLATE.format(database=database))
+    _os.chmod(args.output, 0o640)
+    print(f"Wrote {args.output}")
+    print("Next steps:")
+    print(f"  1. snmpeye serve -c {args.output}")
+    print("  2. Open http://127.0.0.1:9810/ and create the admin password in the setup wizard.")
+    print("  3. Add devices and host agents on the Devices page.")
+    return 0
+
+
 def cmd_reset_admin(args: argparse.Namespace) -> int:
     """Set a new admin password from the server terminal. Ends every existing sign-in."""
     import getpass
@@ -152,6 +190,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("serve", help="run the collector and HTTP server")
     p.add_argument("-c", "--config", required=True)
     p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("init", help="write a starter configuration file")
+    p.add_argument("-o", "--output", default="snmpeye.toml")
+    p.add_argument("--database", default="snmpeye.db", help="SQLite file for devices and settings")
+    p.add_argument("--force", action="store_true", help="replace the file if it exists")
+    p.set_defaults(func=cmd_init)
 
     p = sub.add_parser("reset-admin", help="set a new admin password (run on the server)")
     p.add_argument("-c", "--config", required=True)
