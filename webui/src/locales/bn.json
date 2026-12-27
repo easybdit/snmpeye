@@ -207,5 +207,15 @@
   "users.none": "আর কোনো ব্যবহারকারী নেই।",
   "users.enable": "চালু",
   "users.disable": "বন্ধ",
-  "users.confirmDelete": "ব্যবহারকারী {name} মুছবেন?"
+  "users.confirmDelete": "ব্যবহারকারী {name} মুছবেন?",
+  "audit.title": "অডিট লগ",
+  "audit.intro": "প্রতিটি পরিবর্তন ও sign-in, কে করল আর কোন ঠিকানা থেকে। Password, token বা community কখনো রেকর্ড হয় না।",
+  "audit.refresh": "নতুন করে দেখুন",
+  "audit.when": "কখন",
+  "audit.who": "কে",
+  "audit.action": "কাজ",
+  "audit.target": "লক্ষ্য",
+  "audit.from": "ঠিকানা",
+  "audit.detail": "বিবরণ",
+  "audit.none": "এখনো কিছু রেকর্ড হয়নি।"
 }

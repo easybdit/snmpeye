@@ -56,6 +56,19 @@ CREATE TABLE IF NOT EXISTS users (
 );
 """
 
+AUDIT_SCHEMA = """
+CREATE TABLE IF NOT EXISTS audit (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts       INTEGER NOT NULL,
+    actor    TEXT NOT NULL,
+    role     TEXT NOT NULL,
+    action   TEXT NOT NULL,
+    target   TEXT NOT NULL,
+    address  TEXT NOT NULL,
+    detail   TEXT NOT NULL
+);
+"""
+
 TEMPLATES_SCHEMA = """
 CREATE TABLE IF NOT EXISTS templates (
     name         TEXT PRIMARY KEY,
@@ -111,6 +124,16 @@ MYSQL_SCHEMA = [
         role VARCHAR(16) NOT NULL DEFAULT 'viewer',
         disabled TINYINT NOT NULL DEFAULT 0,
         created_at BIGINT NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS audit (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        ts BIGINT NOT NULL,
+        actor VARCHAR(63) NOT NULL,
+        role VARCHAR(16) NOT NULL,
+        action VARCHAR(40) NOT NULL,
+        target VARCHAR(128) NOT NULL,
+        address VARCHAR(64) NOT NULL,
+        detail VARCHAR(500) NOT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
     """CREATE TABLE IF NOT EXISTS templates (
         name VARCHAR(63) PRIMARY KEY,
@@ -297,7 +320,7 @@ class _Database:
             self.upsert_setting = ("INSERT INTO settings (key, value) VALUES (?, ?)"
                                    " ON CONFLICT(key) DO UPDATE SET value = excluded.value")
             self.insert_ignore = "INSERT OR IGNORE INTO"
-            self.schema = [SCHEMA, SETTINGS_SCHEMA, AGENTS_SCHEMA, TEMPLATES_SCHEMA, USERS_SCHEMA]
+            self.schema = [SCHEMA, SETTINGS_SCHEMA, AGENTS_SCHEMA, TEMPLATES_SCHEMA, USERS_SCHEMA, AUDIT_SCHEMA]
         self._create_tables()
         self.commit()
 
@@ -377,6 +400,30 @@ class DeviceStore:
         with self._lock:
             row = self._db.execute("SELECT name FROM agents WHERE token_hash = ?", (self._token_hash(token),)).fetchone()
         return row["name"] if row else None
+
+    # ------------------------------------------------------------ audit log (who changed what, never secrets)
+
+    AUDIT_KEEP = 20000
+
+    def record_audit(self, actor: str, role: str, action: str, target: str, address: str, detail: str = "") -> None:
+        def clean(v: str, n: int) -> str:
+            return " ".join(str(v).split())[:n]
+        with self._lock:
+            self._db.execute("INSERT INTO audit (ts, actor, role, action, target, address, detail) VALUES (?,?,?,?,?,?,?)",
+                             (int(time.time()), clean(actor, 63), clean(role, 16), clean(action, 40),
+                              clean(target, 128), clean(address, 64), clean(detail, 500)))
+            row = self._db.execute("SELECT MAX(id) AS m FROM audit").fetchone()
+            if row and row["m"] and row["m"] > self.AUDIT_KEEP:
+                self._db.execute("DELETE FROM audit WHERE id <= ?", (row["m"] - self.AUDIT_KEEP,))
+            self._db.commit()
+
+    def list_audit(self, limit: int = 200) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 500))
+        with self._lock:
+            rows = self._db.execute("SELECT ts, actor, role, action, target, address, detail FROM audit ORDER BY id DESC LIMIT ?",
+                                    (limit,)).fetchall()
+        return [{"ts": r["ts"], "actor": r["actor"], "role": r["role"], "action": r["action"], "target": r["target"],
+                 "address": r["address"], "detail": r["detail"]} for r in rows]
 
     # ------------------------------------------------------------ users (viewer and admin accounts)
 

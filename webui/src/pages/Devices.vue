@@ -9,6 +9,7 @@ import AdminBar from "../components/AdminBar.vue";
 import StatusPill from "../components/StatusPill.vue";
 import DiscoveryPanel from "../components/DiscoveryPanel.vue";
 import UsersPanel from "../components/UsersPanel.vue";
+import AuditPanel from "../components/AuditPanel.vue";
 
 const BUILTIN = ["standard-router", "linux-snmpd"];
 const canWrite = computed(() => store.signedIn && store.role === "admin");;
@@ -224,6 +225,7 @@ watch([current, creating, devices], syncForm, { immediate: true });
 
     <DiscoveryPanel v-if="canWrite" @added="load" />
     <UsersPanel v-if="canWrite" />
+    <AuditPanel v-if="canWrite" />
 
     <section class="card">
       <div class="overflow-x-auto">

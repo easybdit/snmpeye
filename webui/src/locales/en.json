@@ -207,5 +207,15 @@
   "users.none": "No other users yet.",
   "users.enable": "Enable",
   "users.disable": "Disable",
-  "users.confirmDelete": "Delete user {name}?"
+  "users.confirmDelete": "Delete user {name}?",
+  "audit.title": "Audit log",
+  "audit.intro": "Every change and sign-in, with who did it and from which address. Passwords, tokens and communities are never recorded.",
+  "audit.refresh": "Refresh",
+  "audit.when": "When",
+  "audit.who": "Who",
+  "audit.action": "Action",
+  "audit.target": "Target",
+  "audit.from": "From",
+  "audit.detail": "Detail",
+  "audit.none": "Nothing recorded yet."
 }

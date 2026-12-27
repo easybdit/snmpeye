@@ -184,6 +184,24 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
 
         # ------------------------------------------------------------ devices
 
+        def _who(self) -> tuple[str, str]:
+            """(actor, role) for the audit log. Scripts with the admin token show as 'admin-token'."""
+            current = self._session()
+            if current is not None:
+                return current[1], current[0]
+            if self.headers.get("Authorization", "").startswith("Bearer "):
+                return "admin-token", "admin"
+            return "anonymous", ""
+
+        def _audit(self, action: str, target: str = "", detail: str = "", who: tuple[str, str] | None = None) -> None:
+            if devices is None:
+                return
+            actor, role = who if who is not None else self._who()
+            try:
+                devices.record_audit(actor, role, action, target, self.client_address[0], detail)
+            except Exception:  # auditing must never break the request; the failure is logged instead
+                log.exception("audit write failed")
+
         def _session_id(self) -> str:
             raw = self.headers.get("Cookie", "")
             if not raw:
@@ -258,6 +276,7 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                     return self._json(422, {"error": problem})
                 if not devices.set_setting_if_absent("admin_password_hash", authmod.hash_password(password)):
                     return self._json(409, {"error": "setup is already done"})
+                self._audit("auth.setup", "admin", "admin password created in the wizard")
                 code = authmod.generate_recovery_code()
                 devices.set_setting("recovery_hash", authmod.hash_password(authmod.normalize_recovery_code(code)))
                 sid = sessions.create()
@@ -283,9 +302,11 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                     role = account["role"] if account else "viewer"
                 if not stored or not authmod.verify_password(password, stored):
                     limiter.failed(address)
+                    self._audit("auth.failed", username, "wrong password or unknown or disabled account", who=(username, ""))
                     return self._json(401, {"error": "wrong username or password"})
                 limiter.succeeded(address)
                 sid = sessions.create(role, username)
+                self._audit("auth.login", username, f"role {role}", who=(username, role))
                 return self._json_cookie(200, {"ok": True, "role": role}, self._cookie_header(sid, authmod.SESSION_SECONDS))
             if method == "POST" and path == "/api/v1/recover":
                 if devices is None:
@@ -313,11 +334,13 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 devices.set_setting("admin_password_hash", authmod.hash_password(password))
                 devices.set_setting("recovery_hash", authmod.hash_password(authmod.normalize_recovery_code(new_code)))
                 devices.set_setting("password_changed_at", repr(time.time()))
+                self._audit("auth.recover", "admin", "password reset with a recovery code; all sessions ended")
                 sessions.revoke_all()
                 sid = sessions.create()
                 return self._json_cookie(200, {"ok": True, "recovery_code": new_code},
                                          self._cookie_header(sid, authmod.SESSION_SECONDS))
             if method == "POST" and path == "/api/v1/logout":
+                self._audit("auth.logout", "", "")
                 sessions.revoke(self._session_id())
                 return self._json_cookie(200, {"ok": True}, self._cookie_header("", 0))
             return self._json(404, {"error": "not found"})
@@ -404,6 +427,7 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                         raise StoreError(problem)
                     created = devices.create_user(str(body.get("username", "")).strip(), authmod.hash_password(str(body["password"])),
                                                   str(body.get("role", "viewer")))
+                    self._audit("user.create", created["username"], f"role {created['role']}")
                     return self._json(201, created)
                 if method == "PUT" and rest:
                     if rest == "admin":
@@ -417,11 +441,13 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                     if "disabled" in body:
                         kwargs["disabled"] = body["disabled"] is True
                     devices.update_user(rest, **kwargs)
+                    self._audit("user.update", rest, ", ".join(f"{k}={v}" for k, v in kwargs.items()))
                     return self._json(200, {"username": rest, **{k: v for k, v in kwargs.items()}})
                 if method == "DELETE" and rest:
                     if rest == "admin":
                         raise StoreError("the main administrator account cannot be deleted")
                     if devices.delete_user(rest):
+                        self._audit("user.delete", rest, "")
                         return self._send(204, b"", no_store=True)
                     return self._json(404, {"error": "no such user"})
                 return self._json(404, {"error": "not found"})
@@ -450,6 +476,7 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                     if not isinstance(communities, list) or not all(isinstance(c, str) for c in communities):
                         raise DiscoveryError("communities: a list of strings")
                     job = discovery.start(str(body.get("range", "")), communities, body.get("confirm") is True)
+                    self._audit("discovery.start", str(body.get("range", "")), f"{len(communities)} communities, not stored")
                 except DiscoveryBusy as exc:
                     return self._json(429, {"error": str(exc)})
                 except (DiscoveryError, StoreError) as exc:
@@ -469,14 +496,30 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 return self._json(*denied)
             try:
                 if method == "POST" and not rest:
-                    return self._json(201, devices.create_template(self._read_json()))
+                    tpl = devices.create_template(self._read_json())
+                    self._audit("template.create", tpl["name"], f"{len(tpl['metrics'])} metrics")
+                    return self._json(201, tpl)
                 if method == "DELETE" and rest:
                     if devices.delete_template(rest):
+                        self._audit("template.delete", rest, "")
                         return self._send(204, b"", no_store=True)
                     return self._json(404, {"error": "no such template"})
                 return self._json(404, {"error": "not found"})
             except StoreError as exc:
                 return self._json(422, {"error": str(exc)})
+
+        def _audit_route(self, method: str, path: str) -> None:
+            denied = self._admin_error()
+            if denied:
+                return self._json(*denied)
+            if devices is None:
+                return self._json(200, [])
+            query = parse_qs(urlsplit(self.path).query)
+            limit = (query.get("limit", ["200"]) or ["200"])[0]
+            try:
+                self._json(200, devices.list_audit(int(limit)))
+            except ValueError:
+                self._json(422, {"error": "limit must be a number"})
 
         def _agent_route(self, method: str, path: str) -> None:
             if devices is None:
@@ -492,10 +535,12 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                     body = self._read_json()
                     name = str(body.get("name", "")) if isinstance(body, dict) else ""
                     token = devices.create_agent(name)
+                    self._audit("agent.create", name, "token shown once, not stored")
                     # The token is returned only now; the server keeps just its hash.
                     return self._json(201, {"name": name, "token": token})
                 if method == "DELETE" and rest:
                     if devices.delete_agent(rest):
+                        self._audit("agent.delete", rest, "")
                         return self._send(204, b"", no_store=True)
                     return self._json(404, {"error": "no such agent"})
                 return self._json(404, {"error": "not found"})
@@ -519,11 +564,16 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 if denied:
                     return self._json(*denied)
                 if method == "POST" and not name:
-                    return self._json(201, devices.create(self._read_json()))
+                    dev = devices.create(self._read_json())
+                    self._audit("device.create", dev["name"], f"host {dev['host']}, profile {dev['profile'] or '-'}")
+                    return self._json(201, dev)
                 if method == "PUT" and name and not action:
-                    return self._json(200, devices.update(name, self._read_json()))
+                    dev = devices.update(name, self._read_json())
+                    self._audit("device.update", name, "settings changed (community not shown)")
+                    return self._json(200, dev)
                 if method == "DELETE" and name and not action:
                     if devices.delete(name):
+                        self._audit("device.delete", name, "")
                         return self._send(204, b"", no_store=True)
                     return self._json(404, {"error": "no such device"})
                 if method == "POST" and name and action == "test":
@@ -531,6 +581,7 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                     if target is None:
                         return self._json(404, {"error": "no such device"})
                     res = poll_target(target)
+                    self._audit("device.test", name, "up" if res.up else "down")
                     return self._json(200, {"up": res.up, "error": res.error, "samples": len(res.samples),
                                             "values": [{"metric": x.metric, "labels": dict(x.labels), "value": x.value}
                                                        for x in res.samples[:50]]})
@@ -639,6 +690,8 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 self._discovery_route("GET", path)
             elif path.startswith("/api/v1/users"):
                 self._users_route("GET", path)
+            elif path == "/api/v1/audit":
+                self._audit_route("GET", path)
             elif path.startswith("/api/v1/devices"):
                 self._device_route("GET", path)
             elif path.startswith("/api/"):
