@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+- Graphs with only a few points (a new agent or device) show every value as a dot and the latest value, so the data is visible at once.
+
 ### Added
 - Host agents managed in the UI: create an agent (token shown once, stored only as a hash), list, remove. API: `GET/POST /api/v1/registered-agents`, `DELETE /api/v1/registered-agents/<name>`. Config-file agents keep working.
 - Metric templates in the database: save a metric set once, use it as a device profile. API: `GET/POST /api/v1/templates`, `DELETE /api/v1/templates/<name>` (refused while a device uses it).

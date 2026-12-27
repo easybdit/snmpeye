@@ -253,3 +253,4 @@ button:disabled { opacity: .55; cursor: wait; }
   /* on small screens hide the less important columns of the agents table */
   #view table th:nth-child(n+5), #view table td:nth-child(n+5) { display: none; }
 }
+.chart .last-value { font-size: 12px; font-weight: 600; }

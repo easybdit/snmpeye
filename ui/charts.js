@@ -62,6 +62,14 @@
       const color = PALETTE[i % PALETTE.length];
       const d = s.points.map((p, j) => (j ? "L" : "M") + sx(p[0]).toFixed(1) + " " + sy(p[1]).toFixed(1)).join(" ");
       el("path", { d, fill: "none", stroke: color, "stroke-width": 1.6 }, svg);
+      // With few points (a new agent or a new device) show each value, so the data is visible at once.
+      if (s.points.length <= 60) {
+        s.points.forEach((p) => el("circle", { cx: sx(p[0]).toFixed(1), cy: sy(p[1]).toFixed(1), r: 2.6, fill: color }, svg));
+      }
+      const last = s.points[s.points.length - 1];
+      const lab = el("text", { x: Math.min(sx(last[0]) + 6, W - pad.r - 4), y: Math.max(sy(last[1]) - 8, pad.t + 10),
+        class: "last-value", fill: color, "text-anchor": "end" }, svg);
+      lab.textContent = fmt(last[1]) + (o.unit ? " " + o.unit : "");
     });
     container.appendChild(svg);
 
