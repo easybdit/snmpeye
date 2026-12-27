@@ -25,7 +25,8 @@ from http.cookies import SimpleCookie
 from .store import DeviceStore, StoreError, device_to_target
 from .discovery import DiscoveryBusy, DiscoveryError, DiscoveryManager
 from .inventory import build_inventory, inventory_summary
-from . import graph_presets
+from . import graph_presets, map_layout, sla
+from .maintenance import Maintenance
 from .topology_cache import TopologyCache
 from .reports import csv_filename, inventory_csv
 
@@ -126,11 +127,14 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                  history: History | None = None, ui_dir: Path | None = None,
                  devices: DeviceStore | None = None, admin_token: str = "",
                  sessions: authmod.Sessions | None = None, limiter: authmod.LoginLimiter | None = None,
-                 discovery: DiscoveryManager | None = None, topology: TopologyCache | None = None):
+                 discovery: DiscoveryManager | None = None, topology: TopologyCache | None = None,
+                 maintenance: Maintenance | None = None, interval: int = 60):
     sessions = sessions or authmod.Sessions()
     limiter = limiter or authmod.LoginLimiter()
     discovery = discovery or DiscoveryManager()
     topology = topology or TopologyCache()
+    if maintenance is None and devices is not None:
+        maintenance = Maintenance(devices)
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "snmpeye"
@@ -360,13 +364,13 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             self.end_headers()
             self.wfile.write(data)
 
-        def _read_json(self) -> object:
+        def _read_json(self, limit: int = 16 * 1024) -> object:
             try:
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 raise StoreError("request: bad Content-Length")
-            if length <= 0 or length > 16 * 1024:
-                raise StoreError("request: body must be JSON, at most 16 KB")
+            if length <= 0 or length > limit:
+                raise StoreError(f"request: body must be JSON, at most {limit // 1024} KB")
             try:
                 return json.loads(self.rfile.read(length).decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
@@ -539,10 +543,24 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                     custom = self._custom_presets()
                     if any(p["name"] == clean["name"] for p in custom):
                         raise StoreError(f"name: {clean['name']!r} already exists")
+                    if len(custom) >= graph_presets.MAX_CUSTOM:
+                        raise StoreError(f"at most {graph_presets.MAX_CUSTOM} custom presets; delete one first")
                     custom.append(clean)
                     devices.set_setting("graph_presets", json.dumps(custom))
                     self._audit("preset.create", clean["name"], f"{len(clean['metrics'])} metrics")
                     return self._json(201, {**clean, "builtin": False})
+                if method == "PUT" and rest:
+                    custom = self._custom_presets()
+                    at = next((i for i, p in enumerate(custom) if p["name"] == rest), None)
+                    if at is None:
+                        return self._json(404, {"error": "no such preset (built-in presets cannot be changed)"})
+                    body = self._read_json()
+                    if not isinstance(body, dict):
+                        raise StoreError("request: send title, metrics, unit and rate")
+                    custom[at] = graph_presets.validate_preset({**body, "name": rest}, self._known_metrics())
+                    devices.set_setting("graph_presets", json.dumps(custom))
+                    self._audit("preset.update", rest, f"{len(custom[at]['metrics'])} metrics")
+                    return self._json(200, {**custom[at], "builtin": False})
                 if method == "DELETE" and rest:
                     custom = self._custom_presets()
                     kept = [p for p in custom if p["name"] != rest]
@@ -554,6 +572,96 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 return self._json(404, {"error": "not found"})
             except (ValueError, StoreError) as exc:
                 return self._json(422, {"error": str(exc)})
+
+        # ------------------------------------------------------------ SLA, maintenance, traps, map
+
+        def _sla_route(self, query: dict[str, list[str]], as_csv: bool) -> None:
+            if devices is None:
+                return self._json(404, {"error": "the database is not configured (set [server] database)"})
+            try:
+                days = int((query.get("days") or ["30"])[0])
+                goal = float((query.get("goal") or ["99.9"])[0])
+            except ValueError:
+                return self._json(400, {"error": "days and goal must be numbers"})
+            if not 1 <= days <= sla.MAX_DAYS or not 0 < goal <= 100:
+                return self._json(400, {"error": f"days: 1 to {sla.MAX_DAYS}; goal: more than 0, at most 100"})
+            now = time.time()
+            since = sla.first_day(now, days)
+            names = collector.target_names()
+            report = sla.build_sla(devices.list_availability(since), names, goal, interval)
+            if not as_csv:
+                return self._json(200, {"days": days, "since": since, "goal": goal, "devices": report})
+            self._csv(sla.sla_csv(report), f"snmpeye-sla-{days}d-{sla.day_of(now)}.csv")
+
+        def _csv(self, text: str, filename: str) -> None:
+            data = text.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _maintenance_route(self, method: str, path: str) -> None:
+            if maintenance is None:
+                return self._json(404, {"error": "the database is not configured (set [server] database)"})
+            rest = path[len("/api/v1/maintenance"):].strip("/")
+            if method == "GET" and not rest:
+                now = time.time()
+                return self._json(200, [{**w, "active": w["start"] <= now < w["end"]} for w in maintenance.list()])
+            denied = self._admin_error()
+            if denied:
+                return self._json(*denied)
+            try:
+                if method == "POST" and not rest:
+                    window = maintenance.add(self._read_json())
+                    self._audit("maintenance.create", window["target"],
+                                f"{sla.day_of(window['start'])}, {(window['end'] - window['start']) // 60} minutes. {window['reason']}")
+                    return self._json(201, window)
+                if method == "DELETE" and rest:
+                    window = maintenance.delete(rest)
+                    if window is None:
+                        return self._json(404, {"error": "no such maintenance window"})
+                    self._audit("maintenance.delete", window["target"], window["reason"])
+                    return self._send(204, b"", no_store=True)
+                return self._json(404, {"error": "not found"})
+            except (ValueError, StoreError) as exc:
+                return self._json(422, {"error": str(exc)})
+
+        def _traps_route(self, query: dict[str, list[str]]) -> None:
+            receiver = getattr(self.server, "traps", None)
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+            except ValueError:
+                return self._json(400, {"error": "limit must be a number"})
+            rows = devices.list_traps(limit, (query.get("device") or [""])[0]) if devices is not None else []
+            self._json(200, {"listening": receiver is not None, "traps": rows,
+                             "counts": dict(receiver.counts) if receiver is not None else None})
+
+        def _layout(self) -> dict:
+            raw = devices.get_setting(map_layout.KEY) if devices is not None else None
+            try:
+                return json.loads(raw) if raw else map_layout.EMPTY
+            except ValueError:
+                return map_layout.EMPTY
+
+        def _map_route(self, method: str) -> None:
+            if method == "GET":
+                return self._json(200, self._layout())
+            if devices is None:
+                return self._json(404, {"error": "the database is not configured (set [server] database)"})
+            denied = self._admin_error()
+            if denied:
+                return self._json(*denied)
+            try:
+                clean = map_layout.validate(self._read_json(128 * 1024))
+            except (ValueError, StoreError) as exc:
+                return self._json(422, {"error": str(exc)})
+            devices.set_setting(map_layout.KEY, json.dumps(clean))
+            self._audit("map.update", "", f"{len(clean['positions'])} positions, {len(clean['links'])} links")
+            self._json(200, clean)
 
         def _audit_route(self, method: str, path: str) -> None:
             denied = self._admin_error()
@@ -644,6 +752,10 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 return self._device_route("PUT", path)
             if path.startswith("/api/v1/users"):
                 return self._users_route("PUT", path)
+            if path.startswith("/api/v1/presets"):
+                return self._presets_route("PUT", path)
+            if path == "/api/v1/map-layout":
+                return self._map_route("PUT")
             self._json(404, {"error": "not found"})
 
         def do_DELETE(self):  # noqa: N802
@@ -652,6 +764,8 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 return self._users_route("DELETE", path)
             if path.startswith("/api/v1/presets"):
                 return self._presets_route("DELETE", path)
+            if path.startswith("/api/v1/maintenance"):
+                return self._maintenance_route("DELETE", path)
             if path.startswith("/api/v1/registered-agents"):
                 return self._agent_route("DELETE", path)
             if path.startswith("/api/v1/templates"):
@@ -693,7 +807,17 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 self._history(query)
             elif path == "/api/v1/topology":
                 nodes = [{"name": r.name, "up": r.up} for r in collector.snapshot()]
-                self._json(200, topology.build(nodes))
+                self._json(200, map_layout.add_links(topology.build(nodes), self._layout()["links"]))
+            elif path == "/api/v1/map-layout":
+                self._map_route("GET")
+            elif path == "/api/v1/sla":
+                self._sla_route(query, as_csv=False)
+            elif path == "/api/v1/reports/sla.csv":
+                self._sla_route(query, as_csv=True)
+            elif path == "/api/v1/maintenance":
+                self._maintenance_route("GET", path)
+            elif path == "/api/v1/traps":
+                self._traps_route(query)
             elif path == "/api/v1/inventory":
                 if devices is None:
                     return self._json(200, {"summary": inventory_summary([]), "devices": []})
@@ -703,15 +827,7 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 if devices is None:
                     return self._send(404, "the device database is not configured\n")
                 rows = build_inventory(devices.list(), collector.snapshot(), history, time.time())
-                data = inventory_csv(rows).encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "text/csv; charset=utf-8")
-                self.send_header("Content-Disposition", f'attachment; filename="{csv_filename(time.time())}"')
-                self.send_header("Content-Length", str(len(data)))
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("X-Content-Type-Options", "nosniff")
-                self.end_headers()
-                self.wfile.write(data)
+                self._csv(inventory_csv(rows), csv_filename(time.time()))
             elif path == "/api/v1/availability":
                 if history is None:
                     return self._json(200, {"percent": None, "samples": 0})
@@ -765,6 +881,8 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 return self._template_route("POST", path)
             if path.startswith("/api/v1/discovery"):
                 return self._discovery_route("POST", path)
+            if path == "/api/v1/maintenance":
+                return self._maintenance_route("POST", path)
             if path.startswith("/api/v1/users"):
                 return self._users_route("POST", path)
             if path.startswith("/api/v1/presets"):
@@ -797,7 +915,8 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
 
 def build_server(config: Config, collector: Collector, alerts=None,
                  history: History | None = None, devices: DeviceStore | None = None,
-                 topology_cache: TopologyCache | None = None) -> ThreadingHTTPServer:
+                 topology_cache: TopologyCache | None = None,
+                 maintenance: Maintenance | None = None) -> ThreadingHTTPServer:
     topology_cache = topology_cache or TopologyCache()
     store = AgentStore(config.server.agent_tokens, history, devices)
     stale_after = max(300.0, config.server.interval * 5)
@@ -805,10 +924,11 @@ def build_server(config: Config, collector: Collector, alerts=None,
     handler = make_handler(collector, store, stale_after, alerts, history, ui_dir,
                            devices, config.server.admin_token,
                            discovery=DiscoveryManager(allowed_networks=config.server.discovery_networks),
-                           topology=topology_cache)
+                           topology=topology_cache, maintenance=maintenance, interval=config.server.interval)
     httpd = ThreadingHTTPServer((config.server.listen_host, config.server.listen_port), handler)
     httpd.daemon_threads = True
     httpd.store = store  # the alert loop reads agent values from here
     httpd.topology = topology_cache
+    httpd.traps = None  # the trap receiver, when it is on (set by cli.py)
     httpd.stale_after = stale_after
     return httpd

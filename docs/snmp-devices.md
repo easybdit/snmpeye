@@ -55,7 +55,7 @@ Before you add an OID, read it with the net-snmp tools:
     # v3 with authentication and privacy
     snmpget -v3 -u monitor -l authPriv -a SHA -A 'auth-pass' -x AES -X 'priv-pass' 192.0.2.1 1.3.6.1.2.1.1.3.0
 
-`snmpget` prints one value. `snmpwalk` prints one line per row. Use `-Oqv` on `snmpget` to print only the value, like SNMPeye does.
+`snmpget` prints one value. `snmpwalk` prints one line per row. Use `-Oqvte` on `snmpget` to print only the value as a plain number.
 
 ## Common OIDs
 

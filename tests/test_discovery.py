@@ -80,7 +80,7 @@ class ProbeTests(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(FAKE_SNMPGET.format(py=shutil.which("python3") or "/usr/bin/env python3"))
         os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
-        self._env = mock.patch.dict(os.environ, {"PATH": self.dir + os.pathsep + os.environ.get("PATH", "")})
+        self._env = mock.patch.dict(os.environ, {"SNMPEYE_SNMP_BACKEND": "cli", "PATH": self.dir + os.pathsep + os.environ.get("PATH", "")})
         self._env.start()
 
     def tearDown(self):
@@ -126,7 +126,7 @@ class DiscoveryApiTests(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(FAKE_SNMPGET.format(py=shutil.which("python3") or "/usr/bin/env python3"))
         os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
-        cls._env = mock.patch.dict(os.environ, {"PATH": tools + os.pathsep + os.environ.get("PATH", "")})
+        cls._env = mock.patch.dict(os.environ, {"SNMPEYE_SNMP_BACKEND": "cli", "PATH": tools + os.pathsep + os.environ.get("PATH", "")})
         cls._env.start()
         cls.store = DeviceStore(os.path.join(tmp, "d.db"))
         collector = Collector(cfg.Config(server=cfg.ServerSpec(workers=1), targets=[]))

@@ -4,7 +4,23 @@ All notable changes are listed here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+- **Real devices were shown as down.** Both built-in profiles read the uptime, which the net-snmp tools print as `0:0:20:33.45`, and SNMPeye could not read that. Found with a real `snmpd`; earlier tests used a fake `snmpget`.
+- A value that a device does not have no longer marks the whole device as down.
+- RPM: the service pointed to a folder that does not exist, and its user was not created.
+- Docker and package configuration now set `database`, so the setup wizard and the Devices page work after an install. Docker keeps the data in the `snmpeye-data` volume.
+- An error in an alert rule or notifier is reported as a config error instead of a Python traceback.
+
 ### Added
+- Built-in SNMP v1 and v2c client. The net-snmp tools are needed only for SNMPv3 devices. Set `SNMPEYE_SNMP_BACKEND=cli` to use the tools for every version.
+- SLA report (Reports page): availability per device for up to 366 days against a goal, with downtime, worst day and CSV. API: `GET /api/v1/sla`, `GET /api/v1/reports/sla.csv`. Counting starts when this version first runs.
+- Maintenance windows (Events page): alerts stay quiet and polls are not counted in the SLA. API: `/api/v1/maintenance`.
+- Alert schedules: `active_hours`, `active_days` and `timezone` per rule. An alert held back by a schedule or maintenance is sent when that ends, if it is still firing.
+- Escalation in several steps (`escalation = [...]`), notifier `name`, and `escalation_only` notifiers.
+- SNMP trap receiver for v1 and v2c, including informs (`[server] trap_listen`, off by default). Traps are listed on the Events page and can send notifications. API: `GET /api/v1/traps`.
+- Map page: drag devices to their place and add links that LLDP does not show. API: `GET/PUT /api/v1/map-layout`.
+- Graph template editor: labels, colours, a factor per metric, line or area, one graph for all metrics or one per interface, live preview, edit and copy. API: `PUT /api/v1/presets/<name>`.
+- RPM package: `scripts/build-rpm.sh`, installed and started on Fedora.
 - Audit log: every admin change, discovery scan, device test and sign-in (success, failure, sign-out, password reset) is recorded with who, when and from which address. Passwords, tokens and communities are never recorded. Admins see it on the Devices page or at `GET /api/v1/audit`.
 - Graph presets: built-in presets (interface traffic, interface errors, uptime, host resources) and admin-defined custom presets. The device page has a preset selector. API: `GET/POST /api/v1/presets`, `DELETE /api/v1/presets/<name>`.
 - Inventory: per-device state, interface count, CPU and availability, with a CSV download (`/api/v1/reports/devices.csv`). Formula-safe, no community in the output.
@@ -20,14 +36,14 @@ All notable changes are listed here. The format follows Keep a Changelog.
 - MariaDB and MySQL support for the device database (optional, `pip install "snmpeye[mysql]"`). Set `database = "env:SNMPEYE_DATABASE_URL"`. SQLite stays the default and existing SQLite data is unchanged.
 
 ### Changed
+- `escalate_to` must name an existing notifier. Unknown names were ignored before; now the server reports them and does not start.
 - CI also runs on Python 3.14.
 - The web UI is rewritten in Vue 3 with Tailwind CSS. The source is in `webui/`, and the built files in `ui/` are served by the server. Users need no Node.js; only developers who change the UI run the build.
 
 ### Security
-- Docker image: the base moved from Python 3.12 to 3.14, and pip is upgraded at build time. This clears the pip advisories and some of the interpreter's.
-- Docker image: CVEs in Debian 13 base packages are still open, because Debian 13 has no fixed version yet. On 2026-12-28 Grype listed 6 Critical and 74 High rows, one row per package and CVE. The Critical ones are all in perl. Trivy listed 17 CVEs, all High. The net-snmp entry, CVE-2026-89147, is a denial of service in the SNMP agent (`snmpd`), which the image does not run.
-- Docker image: nine Medium or lower CVEs are open in the Python 3.14 interpreter. Their fixes are in Python 3.15 or 3.16.
-- Rebuild the image with `docker compose build --pull` to pick up Debian fixes when they arrive.
+- Docker image: now built on Alpine (`python:3.14-alpine`), without pip and without the net-snmp tools. On 2026-12-28 Grype listed 23 open entries: none Critical, 2 High (both in SQLite), the rest Medium or lower. None had a fixed version for this image yet: the SQLite ones have no fix, and the Python ones are fixed in Python 3.15 or 3.16. The Debian image before it had 6 Critical and 74 High rows.
+- SNMPv3 needs the net-snmp tools. Build with `--build-arg SNMPV3=1` to include them. This adds CVE-2026-89147 (High) and CVE-2026-138295 (Medium), which have no fix yet.
+- Rebuild with `docker compose build --pull` to pick up fixes when they arrive.
 
 ### Known issues
 - `snmpeye init` writes `listen_host = "127.0.0.1"`. Inside a container that is unreachable from the host, so use `0.0.0.0` in the config for `docker run` (the compose file already does this).

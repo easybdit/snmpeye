@@ -22,6 +22,42 @@ A rule compares one value with a number:
 | `target` | Optional. Only this device name or host name. |
 | `severity` | `info`, `warning` (default) or `critical`. |
 
+### Active hours
+
+By default a rule notifies at any time. These fields limit it:
+
+    active_hours = "08:00-20:00"          # "22:00-06:00" passes midnight
+    active_days = ["sun", "mon", "tue", "wed", "thu"]
+    timezone = "Asia/Dhaka"               # default UTC
+
+Outside these hours the alert is shown in the UI but not sent. If it is still firing when the hours begin, it is sent then. If it has cleared, nothing is sent. For a window that passes midnight, the day is the one on which it starts.
+
+### Escalation
+
+Tell more people when an alert keeps firing. Each step is sent once, `after` seconds from the first notification:
+
+    [[alert]]
+    name = "device-down"
+    metric = "up"
+    op = "=="
+    threshold = 0
+    escalation = [
+      { after = 900, to = ["lead"] },
+      { after = 3600, to = ["manager"] },
+    ]
+
+    [[notifier]]
+    name = "lead"
+    type = "email"
+    escalation_only = true                # gets escalations only, not every alert
+    # ... the other email fields
+
+`to` holds notifier names. A notifier without `name` is called by its type (`slack`, `email`, ...). An `escalation_only` notifier that got an escalation also hears when that alert is resolved. `escalate_after` and `escalate_to` are the short form for a single step.
+
+### Maintenance
+
+Plan work on the **Events** page. During a window, alerts for that device (or for everything) are shown but not sent, and polls are not counted in the SLA report. An alert that is still firing at the end is sent then.
+
 ### Examples
 
 Device down:
@@ -59,7 +95,7 @@ If a device stops answering, its `up` value is 0, so `device-down` fires. If an 
 
 ## Notifiers
 
-Each notifier receives every event. A failing notifier logs a warning and the others still work.
+Each notifier receives every event, unless it is `escalation_only`. A failing notifier logs a warning and the others still work.
 
 ### Webhook (any tool that accepts JSON)
 

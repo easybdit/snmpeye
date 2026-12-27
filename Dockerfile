@@ -1,15 +1,14 @@
-# SNMPeye server image. Python standard library only, plus the net-snmp client tools.
-FROM python:3.14-slim
+# SNMPeye server image. Python standard library only, on Alpine to keep the image small.
+# SNMP v1 and v2c are built in. Only SNMPv3 needs the net-snmp tools:
+#   docker build --build-arg SNMPV3=1 .
+FROM python:3.14-alpine
 
-RUN apt-get update \
- && apt-get install -y --no-install-recommends snmp \
- && rm -rf /var/lib/apt/lists/*
-
-# Upgrade pip in the base image so its published advisories do not stay in the image.
-RUN python -m pip install --no-cache-dir --upgrade pip \
- && rm -rf /root/.cache
-
-RUN useradd --system --uid 10001 --home /app --shell /usr/sbin/nologin snmpeye
+ARG SNMPV3=0
+RUN apk upgrade --no-cache \
+ && if [ "$SNMPV3" = 1 ]; then apk add --no-cache net-snmp-tools; fi \
+ && python -m pip uninstall -y pip \
+ && adduser -S -D -H -u 10001 -h /app -s /sbin/nologin snmpeye \
+ && install -d -m 0750 -o snmpeye /data
 
 WORKDIR /app
 COPY snmpeye/ /app/snmpeye/
@@ -18,6 +17,7 @@ COPY ui/ /app/ui/
 ENV PYTHONPATH=/app \
     PYTHONUNBUFFERED=1
 
+VOLUME /data
 USER snmpeye
 EXPOSE 9810
 

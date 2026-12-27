@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 import threading
+import time
 
 from . import __version__, agent, config as cfg, snmp
 from .collector import Collector, poll_target
@@ -15,8 +16,8 @@ from .collector import Collector, poll_target
 def cmd_check(args: argparse.Namespace) -> int:
     """Poll every target once and print the result. Exit 1 if any target is down."""
     conf = cfg.load(args.config)
-    if not snmp.ping_ok():
-        print("error: net-snmp tools (snmpget, snmpwalk) not found", file=sys.stderr)
+    if snmp.tools_missing([t.snmp for t in conf.targets]):
+        print("error: SNMPv3 devices need the net-snmp tools (snmpget, snmpwalk), which are not installed", file=sys.stderr)
         return 2
     down = 0
     for target in conf.targets:
@@ -34,15 +35,19 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 def cmd_serve(args: argparse.Namespace) -> int:
     conf = cfg.load(args.config)
-    if not snmp.ping_ok():
-        print("error: net-snmp tools (snmpget, snmpwalk) not found", file=sys.stderr)
+    if snmp.tools_missing([t.snmp for t in conf.targets]):
+        print("error: SNMPv3 devices need the net-snmp tools (snmpget, snmpwalk), which are not installed", file=sys.stderr)
         return 2
     from . import alerts as alert_mod
     from .server import build_server
 
     from .history import History
 
-    manager = alert_mod.build_manager(conf.alerts, conf.notifiers, os.environ.get)
+    try:
+        manager = alert_mod.build_manager(conf.alerts, conf.notifiers, os.environ.get)
+    except (ValueError, KeyError) as exc:
+        print(f"config error: {exc}", file=sys.stderr)
+        return 2
     from .store import DeviceStore, StoreError
 
     history = History(max_points=conf.server.history_points)
@@ -58,9 +63,37 @@ def cmd_serve(args: argparse.Namespace) -> int:
         def provider():
             # config-file targets first, then the enabled devices from the database
             return list(conf.targets) + devices.targets()
-    collector = Collector(conf, history, provider)
+    maintenance = None
+    count_samples = None
+    if devices is not None:
+        from . import sla
+        from .maintenance import Maintenance
+
+        maintenance = Maintenance(devices)
+        manager.in_maintenance = maintenance.active
+
+        def count_samples(results):
+            now = time.time()
+            devices.record_availability(
+                sla.day_of(now), {r.name: r.up for r in results if not maintenance.active(r.name, now)},
+                oldest_day=sla.first_day(now, devices.AVAILABILITY_KEEP_DAYS))
+    collector = Collector(conf, history, provider, on_results=count_samples)
+    httpd = build_server(conf, collector, manager, history, devices, maintenance=maintenance)
+    if conf.server.trap_listen:
+        from .traps import TrapReceiver
+
+        try:
+            httpd.traps = TrapReceiver(
+                *cfg.parse_listen(conf.server.trap_listen), devices, lambda: {t.name: t.snmp.host for t in provider()},
+                community=conf.server.trap_community, accept_unknown=conf.server.trap_accept_unknown,
+                notify=lambda source, trap: manager.notify_trap(source, trap.name, trap.detail()),
+                notify_names=conf.server.trap_notify)
+        except OSError as exc:
+            print(f"error: cannot listen for traps on {conf.server.trap_listen}: {exc}", file=sys.stderr)
+            httpd.server_close()
+            return 2
+        httpd.traps.start()
     collector.start()
-    httpd = build_server(conf, collector, manager, history, devices)
     stop = threading.Event()
 
     def alert_loop() -> None:
@@ -88,6 +121,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
         pass
     finally:
         stop.set()
+        if httpd.traps is not None:
+            httpd.traps.stop()
         collector.stop()
         httpd.server_close()
     return 0
@@ -134,7 +169,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 def cmd_reset_admin(args: argparse.Namespace) -> int:
     """Set a new admin password from the server terminal. Ends every existing sign-in."""
     import getpass
-    import time
+
 
     from . import auth as authmod
     from .store import DeviceStore

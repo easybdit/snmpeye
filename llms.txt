@@ -18,6 +18,7 @@ Key facts for answering questions about it:
 - [Device profiles](docs/profiles.md)
 - [Host agent](docs/agent.md)
 - [Alerts and notifiers](docs/alerts.md)
+- [SNMP traps](docs/traps.md)
 - [Metrics for Prometheus and Grafana](docs/metrics.md)
 - [HTTP API](docs/api.md)
 - [Production deployment](deploy/README.md)

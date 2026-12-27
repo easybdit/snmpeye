@@ -4,6 +4,8 @@
 listen_host = "0.0.0.0"
 listen_port = 9810
 interval = 60
+database = "/data/snmpeye.db"    # the snmpeye-data volume: devices, accounts and settings from the web UI
+# trap_listen = "0.0.0.0:1162"    # SNMP traps; also publish the port in docker-compose.yml
 
 [[agent]]
 name = "docker-host"

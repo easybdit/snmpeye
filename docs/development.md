@@ -3,7 +3,13 @@
 ## Layout
 
     snmpeye/
-      snmp.py        net-snmp wrapper (snmpget, snmpwalk)
+      snmp.py        get and walk; uses snmp_native.py, or the net-snmp tools for v3
+      snmp_native.py built-in SNMP v1 and v2c client
+      ber.py         packet encoding for the client and the trap receiver
+      traps.py       SNMP trap receiver
+      sla.py         availability report
+      maintenance.py maintenance windows
+      map_layout.py  saved positions and links of the map
       config.py      TOML loading and validation
       collector.py   background polling, Sample and TargetResult types
       exporter.py    Prometheus text output
@@ -17,7 +23,7 @@
     deploy/          production files for one server
     docker/          container config, Prometheus and Grafana provisioning
     packaging/       Debian and RPM packaging
-    scripts/         build-deb.sh
+    scripts/         build-deb.sh, build-rpm.sh
 
 The server code uses only the Python standard library. Please keep it that way unless there is a strong reason to change it.
 
@@ -25,7 +31,7 @@ The server code uses only the Python standard library. Please keep it that way u
 
     python3 -m unittest discover -s tests -v
 
-The tests replace `snmpget` and `snmpwalk` with small scripts, so no device is needed. The HTTP tests start a real server on a free port.
+The tests bring a small SNMP agent, and replace `snmpget` and `snmpwalk` with scripts, so no device is needed. The HTTP tests start a real server on a free port.
 
 ## Adding a metric from a device
 

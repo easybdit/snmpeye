@@ -17,6 +17,8 @@ All responses are UTF-8. JSON responses use `Content-Type: application/json`, an
 | GET | `/api/v1/alerts` | site login in production | Active alerts and recent events. |
 | GET | `/api/v1/history` | site login in production | Recent values for graphs (`metric`, `since`, label filters). |
 | GET | `/api/v1/series` | site login in production | Every series the history holds. |
+| GET | `/api/v1/sla?days=30&goal=99.9` | site login in production | Availability per device against a goal. `/api/v1/reports/sla.csv` gives the same as CSV. |
+| GET | `/api/v1/traps?limit=100&device=NAME` | site login in production | Received SNMP traps, newest first, and the receiver's counters. |
 | GET | `/api/v1/status` | site login in production | Version, target count and history statistics. |
 | POST | `/api/ingest` | agent token | Push host metrics from an agent. |
 
@@ -268,3 +270,31 @@ Sign-in takes `{"username", "password"}`. The username `admin` is the main admin
 | DELETE | `/api/v1/users/<name>` | Delete. Returns 204. |
 
 A viewer gets 403 on every write and on discovery. Reads (devices, inventory, graphs, alerts, reports) are allowed for both roles.
+
+## Maintenance windows (write endpoints need admin access)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/maintenance` | List windows. `active` is true for those that run now. |
+| POST | `/api/v1/maintenance` | Add one. Body: `target` (device or host name, or `*`), `start` and `end` (Unix seconds, at most 30 days apart), `reason`. |
+| DELETE | `/api/v1/maintenance/<id>` | Delete one. Returns 204. |
+
+## Map layout (PUT needs admin access)
+
+`GET /api/v1/map-layout` returns the hand-made part of the map. `PUT` replaces all of it:
+
+    {"positions": {"core-router": [300, 120]},
+     "links": [{"from": "core-router", "to": "isp", "label": "fibre"}]}
+
+## Graph templates (write endpoints need admin access)
+
+`GET`, `POST /api/v1/presets`, and `PUT`, `DELETE /api/v1/presets/<name>`. Built-in templates cannot be changed.
+
+| Field | Meaning |
+|---|---|
+| `name`, `title`, `description`, `unit` | Text. |
+| `metrics` | 1-12 metric names. |
+| `rate` | `true`: draw counters per second. |
+| `kind` | `line` or `area`. |
+| `layout` | `separate` (one graph per metric), `combined` (one graph) or `per_index` (one graph per interface). |
+| `styles` | Per metric: `label`, `color` (`#rrggbb`) and `factor` (8 turns bytes into bits). |

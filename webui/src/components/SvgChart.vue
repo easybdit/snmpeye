@@ -1,5 +1,5 @@
 <script setup>
-// Plain SVG line chart. series: [{ name, points: [[ts, value], ...] }]
+// Plain SVG chart. series: [{ name, color?, points: [[ts, value], ...] }]
 import { computed } from "vue";
 import { fmt } from "../lib/format.js";
 import { clock } from "../lib/format.js";
@@ -7,6 +7,7 @@ import { clock } from "../lib/format.js";
 const props = defineProps({
   series: { type: Array, required: true },
   unit: { type: String, default: "" },
+  area: { type: Boolean, default: false },
   height: { type: Number, default: 200 },
   noData: { type: String, default: "No data" },
 });
@@ -29,16 +30,20 @@ const geometry = computed(() => {
     y1 += pad;
   }
   // measurements never go below zero, so the axis should not either
-  if (y0 < 0 && Math.min(...ys) >= 0) y0 = 0;
+  // (and a filled area is only honest when it starts at zero)
+  if ((y0 < 0 || props.area) && Math.min(...ys) >= 0) y0 = 0;
   const sx = (x) => PAD.l + ((x - x0) / Math.max(1, x1 - x0)) * (W - PAD.l - PAD.r);
   const sy = (y) => props.height - PAD.b - ((y - y0) / (y1 - y0)) * (props.height - PAD.t - PAD.b);
   const lines = props.series.map((s, i) => {
-    const color = COLORS[i % COLORS.length];
+    const color = s.color || COLORS[i % COLORS.length];
     const pts = s.points.map((p) => ({ x: sx(p[0]), y: sy(p[1]), v: p[1], ts: p[0] }));
     const d = pts.map((p, j) => (j ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1)).join(" ");
     const last = pts[pts.length - 1];
-    return { name: s.name, color, d, dots: pts.length <= 60 ? pts : [], last };
-  });
+    if (!last) return null; // this series has no value in the range
+    const floor = (props.height - PAD.b).toFixed(1);
+    const fill = props.area ? `${d} L${last.x.toFixed(1)} ${floor} L${pts[0].x.toFixed(1)} ${floor} Z` : "";
+    return { name: s.name, color, d, fill, dots: pts.length <= 60 ? pts : [], last };
+  }).filter(Boolean);
   return {
     lines,
     ticks: [y0, (y0 + y1) / 2, y1].map((v) => ({ v, y: sy(v) })),
@@ -54,8 +59,9 @@ const geometry = computed(() => {
       <svg :viewBox="`0 0 ${W} ${height}`" class="block h-auto w-full" role="img">
         <line v-for="(t, i) in geometry.ticks" :key="'g' + i" :x1="58" :x2="706" :y1="t.y" :y2="t.y" class="stroke-slate-200 dark:stroke-slate-800" stroke-dasharray="3 4" />
         <text v-for="(t, i) in geometry.ticks" :key="'y' + i" :x="52" :y="t.y + 4" text-anchor="end" class="fill-slate-500 text-[11px] dark:fill-slate-400">{{ fmt(t.v) }}{{ unit ? ' ' + unit : '' }}</text>
-        <text v-for="(t, i) in geometry.times" :key="'x' + i" :x="t.x" :y="height - 6" text-anchor="middle" class="fill-slate-500 text-[11px] dark:fill-slate-400">{{ clock(t.v) }}</text>
+        <text v-for="(t, i) in geometry.times" :key="'x' + i" :x="t.x" :y="height - 6" :text-anchor="i === 2 ? 'end' : 'middle'" class="fill-slate-500 text-[11px] dark:fill-slate-400">{{ clock(t.v) }}</text>
         <g v-for="l in geometry.lines" :key="l.name + l.color">
+          <path v-if="l.fill" :d="l.fill" :fill="l.color" opacity="0.15" />
           <path :d="l.d" fill="none" :stroke="l.color" stroke-width="1.8" stroke-linejoin="round" />
           <circle v-for="(p, j) in l.dots" :key="j" :cx="p.x" :cy="p.y" r="2.8" :fill="l.color" />
           <text :x="Math.min(l.last.x + 6, 706)" :y="Math.max(l.last.y - 9, 14)" :fill="l.color" text-anchor="end" class="text-[12px] font-semibold">{{ fmt(l.last.v) }}{{ unit ? ' ' + unit : '' }}</text>

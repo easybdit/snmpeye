@@ -4,6 +4,10 @@ A rule compares one metric with a threshold. The manager remembers which
 alerts are firing and sends a notification only when the state changes:
 "firing" once, and "resolved" once when it clears. This avoids a flood of
 repeated messages.
+
+A rule can have active hours, and a device can be in maintenance. An alert that
+starts while it is quiet is shown but not sent. It is sent when the quiet time
+ends, if it is still firing then.
 """
 
 from __future__ import annotations
@@ -11,13 +15,16 @@ from __future__ import annotations
 import json
 import logging
 import operator
+import re
 import smtplib
 import ssl
 import time
 import urllib.request
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from email.message import EmailMessage
 from typing import Callable
+from zoneinfo import ZoneInfo
 
 from .collector import Sample, TargetResult
 
@@ -32,6 +39,26 @@ OPS: dict[str, Callable[[float, float], bool]] = {
     "!=": operator.ne,
 }
 SEVERITIES = ("info", "warning", "critical")
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+@dataclass(frozen=True)
+class Schedule:
+    """When a rule may notify. Minutes from midnight; an end before the start passes midnight."""
+    start: int = 0
+    end: int = 1440
+    days: tuple[int, ...] = (0, 1, 2, 3, 4, 5, 6)
+    zone: str = "UTC"
+
+    def open_at(self, timestamp: float) -> bool:
+        local = datetime.fromtimestamp(timestamp, ZoneInfo(self.zone))
+        minute = local.hour * 60 + local.minute
+        if self.start < self.end:
+            return local.weekday() in self.days and self.start <= minute < self.end
+        # Overnight: the part after midnight belongs to the day before.
+        if minute >= self.start:
+            return local.weekday() in self.days
+        return minute < self.end and (local - timedelta(days=1)).weekday() in self.days
 
 
 @dataclass(frozen=True)
@@ -51,12 +78,22 @@ class AlertRule:
     # the notifiers whose name is in escalate_to.
     escalate_after: int = 0
     escalate_to: list[str] = field(default_factory=list)
+    # More than one step: (seconds, notifier names), in time order. Replaces the two fields above.
+    escalation: tuple[tuple[int, tuple[str, ...]], ...] = ()
+    schedule: Schedule | None = None  # None: always
+
+    def steps(self) -> tuple[tuple[int, tuple[str, ...]], ...]:
+        if self.escalation:
+            return self.escalation
+        if self.escalate_after > 0 and self.escalate_to:
+            return ((self.escalate_after, tuple(self.escalate_to)),)
+        return ()
 
 
 @dataclass(frozen=True)
 class AlertEvent:
     rule: str
-    state: str  # "firing" or "resolved"
+    state: str  # "firing", "resolved", "escalated" or "trap"
     severity: str
     labels: dict[str, str]
     value: float
@@ -65,6 +102,8 @@ class AlertEvent:
 
     def title(self) -> str:
         where = ", ".join(f"{k}={v}" for k, v in sorted(self.labels.items())) or "global"
+        if self.state == "trap":
+            return f"[TRAP] {self.rule} from {self.labels.get('target', 'unknown')}"
         return f"[{self.state.upper()}] {self.rule} ({self.severity}) on {where}: value {self.value:g}"
 
     def as_dict(self) -> dict:
@@ -98,12 +137,15 @@ class _Episode:
     labels: dict[str, str]
     since: float
     value: float
-    escalated: bool = False
+    escalated: int = 0  # escalation steps already sent
+    held: AlertEvent | None = None  # the firing event, while quiet time keeps it back
 
 
 class AlertManager:
-    def __init__(self, rules: list[AlertRule], notifiers: list["Notifier"]):
+    def __init__(self, rules: list[AlertRule], notifiers: list["Notifier"], in_maintenance=None):
         self.rules = rules
+        # in_maintenance(name, now) -> bool, for a device or host name
+        self.in_maintenance = in_maintenance or (lambda name, now: False)
         self.notifiers = notifiers
         self._firing: set[tuple[str, tuple]] = set()
         self._history: list[dict] = []  # newest last, kept in memory
@@ -113,6 +155,11 @@ class AlertManager:
         # Firing episodes, per (rule, labels): when they started, for escalation.
         self._episodes: dict[tuple[str, tuple], _Episode] = {}
 
+    def _quiet(self, rule: AlertRule, labels: dict[str, str], now: float) -> bool:
+        if rule.schedule is not None and not rule.schedule.open_at(now):
+            return True
+        return self.in_maintenance(labels.get("target") or labels.get("host") or "", now)
+
     def evaluate(self, results: list[TargetResult], agent_samples: list[Sample],
                  now: float | None = None) -> list[AlertEvent]:
         now = time.time() if now is None else now
@@ -120,6 +167,8 @@ class AlertManager:
         observed: set[tuple[str, tuple]] = set()
         new_streak: dict[tuple[str, tuple], int] = {}  # only keys true in this evaluation
         events: list[AlertEvent] = []
+        started: dict[int, _Episode] = {}  # id(event) -> its episode
+        ended: dict[int, _Episode | None] = {}
         observations = list(_observations(results, agent_samples))
         for rule in self.rules:
             compare = OPS[rule.op]
@@ -140,12 +189,13 @@ class AlertManager:
                             events.append(AlertEvent(rule.name, "firing", rule.severity, labels, value,
                                                      rule.description, timestamp=now))
                             self._episodes[key] = _Episode(rule, dict(labels), now, value)
+                            started[id(events[-1])] = self._episodes[key]
                         elif key in self._episodes:
                             self._episodes[key].value = value
                 elif key in self._firing:
                     events.append(AlertEvent(rule.name, "resolved", rule.severity, labels, value,
                                              rule.description, timestamp=now))
-                    self._episodes.pop(key, None)
+                    ended[id(events[-1])] = self._episodes.pop(key, None)
         # A false evaluation resets the count; a key not seen this round drops
         # its count too, so only consecutive evaluations add up.
         self._streak = new_streak
@@ -153,30 +203,59 @@ class AlertManager:
         # is not the same as "recovered". It clears only when a value is seen again.
         self._firing = now_firing | {k for k in self._firing if k not in observed}
         self._episodes = {k: ep for k, ep in self._episodes.items() if k in self._firing}
-        # Escalation: once per firing episode, after escalate_after seconds,
-        # only to the notifiers named in the rule's escalate_to.
+        # Alerts kept back by quiet time are sent when it ends. Their escalation clock starts then.
+        released: list[AlertEvent] = []
+        for ep in self._episodes.values():
+            if ep.held is not None and not self._quiet(ep.rule, ep.labels, now):
+                released.append(ep.held)
+                ep.held, ep.since = None, now
+        # Escalation: each step once per firing episode, only to the notifiers it names.
         escalations: list[tuple[AlertEvent, set[str]]] = []
         for ep in self._episodes.values():
-            rule = ep.rule
-            if ep.escalated or rule.escalate_after <= 0 or not rule.escalate_to:
+            rule, steps = ep.rule, ep.rule.steps()
+            if ep.held is not None or ep.escalated >= len(steps) or self._quiet(rule, ep.labels, now):
                 continue
-            if now - ep.since < rule.escalate_after:
-                continue
-            ep.escalated = True
-            escalations.append((
-                AlertEvent(rule.name, "escalated", rule.severity, ep.labels, ep.value,
-                           rule.description, timestamp=now),
-                set(rule.escalate_to),
-            ))
+            while ep.escalated < len(steps) and now - ep.since >= steps[ep.escalated][0]:
+                escalations.append((
+                    AlertEvent(rule.name, "escalated", rule.severity, ep.labels, ep.value,
+                               rule.description, timestamp=now),
+                    set(steps[ep.escalated][1]),
+                ))
+                ep.escalated += 1
+        everyone = [n for n in self.notifiers if not n.escalation_only]
         for event in events:
-            self._dispatch(event, self.notifiers)
+            episode = started.get(id(event))
+            if episode is not None and self._quiet(episode.rule, episode.labels, now):
+                episode.held = event
+                self._record(event)
+                continue
+            finished = ended.get(id(event))
+            if finished is not None and finished.held is not None:
+                self._record(event)  # nobody was told that it started
+                continue
+            # Channels that only get escalations also hear that an escalated alert is over.
+            called = {name for _, names in finished.rule.steps()[:finished.escalated] for name in names} if finished else set()
+            self._dispatch(event, everyone + [n for n in self.notifiers if n.escalation_only and n.name in called])
+        for event in released:
+            self._send(event, everyone)
         for event, names in escalations:
             self._dispatch(event, [n for n in self.notifiers if n.name in names])
             events.append(event)
         return events
 
+    def notify_trap(self, source: str, name: str, detail: str) -> None:
+        """Send one event for a received SNMP trap, unless its device is in maintenance."""
+        event = AlertEvent(name, "trap", "warning", {"target": source}, 1.0, detail)
+        if self.in_maintenance(source, event.timestamp):
+            self._record(event)
+        else:
+            self._dispatch(event, [n for n in self.notifiers if not n.escalation_only])
+
     def _dispatch(self, event: AlertEvent, notifiers: list["Notifier"]) -> None:
         self._record(event)
+        self._send(event, notifiers)
+
+    def _send(self, event: AlertEvent, notifiers: list["Notifier"]) -> None:
         for notifier in notifiers:
             try:
                 notifier.send(event)
@@ -201,6 +280,7 @@ class AlertManager:
 
 class Notifier:
     name = "base"
+    escalation_only = False  # True: gets only the escalations that name it
 
     def send(self, event: AlertEvent) -> None:  # pragma: no cover - overridden
         raise NotImplementedError
@@ -287,6 +367,14 @@ class EmailNotifier(Notifier):
 
 def build_notifier(spec: dict, env: Callable[[str], str | None]) -> Notifier:
     """Create a notifier from a [[notifier]] table. Secrets come from env variables."""
+    notifier = _build_notifier(spec, env)
+    if spec.get("name"):
+        notifier.name = str(spec["name"])
+    notifier.escalation_only = bool(spec.get("escalation_only", False))
+    return notifier
+
+
+def _build_notifier(spec: dict, env: Callable[[str], str | None]) -> Notifier:
     kind = spec.get("type")
 
     def secret(key: str) -> str:
@@ -317,6 +405,44 @@ def build_notifier(spec: dict, env: Callable[[str], str | None]) -> Notifier:
 
 
 # ------------------------------------------------------------ building
+
+def _build_escalation(raw: object, where: str) -> tuple[tuple[int, tuple[str, ...]], ...]:
+    if not isinstance(raw, list) or len(raw) > 10:
+        raise ValueError(f"escalation: must be a list of at most 10 steps ({where})")
+    steps = []
+    for step in raw:
+        after = step.get("after") if isinstance(step, dict) else None
+        to = step.get("to") if isinstance(step, dict) else None
+        if isinstance(after, bool) or not isinstance(after, int) or not 1 <= after <= 604800:
+            raise ValueError(f"escalation: 'after' must be from 1 to 604800 seconds ({where})")
+        if not isinstance(to, list) or not 1 <= len(to) <= 10 or not all(isinstance(n, str) for n in to):
+            raise ValueError(f"escalation: 'to' must be a list of 1-10 notifier names ({where})")
+        steps.append((after, tuple(to)))
+    return tuple(sorted(steps, key=lambda s: s[0]))
+
+
+def _build_schedule(raw: dict, where: str) -> Schedule | None:
+    if not any(k in raw for k in ("active_hours", "active_days", "timezone")):
+        return None
+    start, end = 0, 1440
+    if "active_hours" in raw:
+        match = re.fullmatch(r"([01]\d|2[0-3]):([0-5]\d)-(?:([01]\d|2[0-3]):([0-5]\d)|24:00)", str(raw["active_hours"]))
+        if not match:
+            raise ValueError(f'active_hours: must look like "08:00-20:00" ({where})')
+        start = int(match[1]) * 60 + int(match[2])
+        end = int(match[3]) * 60 + int(match[4]) if match[3] else 1440
+        if start == end:
+            raise ValueError(f"active_hours: start and end are the same ({where})")
+    days = raw.get("active_days", list(DAYS))
+    if not isinstance(days, list) or not days or any(d not in DAYS for d in days):
+        raise ValueError(f"active_days: must be a list of {', '.join(DAYS)} ({where})")
+    zone = str(raw.get("timezone", "UTC"))
+    try:
+        ZoneInfo(zone)
+    except Exception:
+        raise ValueError(f"timezone: unknown name {zone!r}, use one like Asia/Dhaka ({where})") from None
+    return Schedule(start, end, tuple(sorted(DAYS.index(d) for d in days)), zone)
+
 
 def build_rules(raw: list[dict]) -> list[AlertRule]:
     rules = []
@@ -356,6 +482,8 @@ def build_rules(raw: list[dict]) -> list[AlertRule]:
             hold=hold,
             escalate_after=escalate_after,
             escalate_to=list(escalate_to),
+            escalation=_build_escalation(r["escalation"], where) if "escalation" in r else (),
+            schedule=_build_schedule(r, where),
         ))
     return rules
 
@@ -363,4 +491,11 @@ def build_rules(raw: list[dict]) -> list[AlertRule]:
 def build_manager(raw_rules: list[dict], raw_notifiers: list[dict],
                   env: Callable[[str], str | None]) -> AlertManager:
     notifiers = [build_notifier(n, env) for n in raw_notifiers]
-    return AlertManager(build_rules(raw_rules), notifiers)
+    rules = build_rules(raw_rules)
+    known = {n.name for n in notifiers}
+    for rule in rules:
+        for _, names in rule.steps():
+            for name in names:
+                if name not in known:
+                    raise ValueError(f"alert {rule.name!r}: escalates to {name!r}, but no [[notifier]] has that name")
+    return AlertManager(rules, notifiers)

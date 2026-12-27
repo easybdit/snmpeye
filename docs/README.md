@@ -11,6 +11,7 @@
 | [Network discovery](discovery.md) | network engineers | Scan an address range for SNMP devices, add the ones you choose |
 | [Responsible use](responsible-use.md) | everyone | Rules for scanning networks: authorisation, community strings, reporting misuse |
 | [Alerts](alerts.md) | operators | Rules, severities, notifiers (webhook, Slack, Telegram, email) |
+| [SNMP traps](traps.md) | network engineers | Receive v1 and v2c traps and informs |
 | [Metrics](metrics.md) | Prometheus and Grafana users | Metric names, labels, example queries |
 | [HTTP API](api.md) | developers | Endpoints, payloads, responses |
 | [Web UI](../ui/README.md) | everyone | The status page, languages, adding a language |

@@ -8,8 +8,10 @@ services:
     env_file: .env            # SNMPEYE_* secrets, see .env.example
     volumes:
       - ./docker/snmpeye.toml:/config/snmpeye.toml:ro
+      - snmpeye-data:/data
     ports:
       - "127.0.0.1:9810:9810"
+      # - "162:1162/udp"          # SNMP traps, with trap_listen in docker/snmpeye.toml
 
   prometheus:
     image: prom/prometheus:v3.5.0
@@ -47,5 +49,6 @@ secrets:
     file: ./.secrets/grafana_admin_password   # create it yourself, see README
 
 volumes:
+  snmpeye-data:
   prometheus-data:
   grafana-data:

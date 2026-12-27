@@ -45,6 +45,10 @@ class ServerSpec:
     database: str = ""  # SQLite file for devices added in the UI/API; empty: config file only
     admin_token: str = ""  # from the environment (admin_token_env); empty: changes via API/UI are refused
     agent_tokens: dict[str, str] = field(default_factory=dict)  # host name -> token
+    trap_listen: str = ""  # "address:port" for SNMP traps; empty: the receiver is off
+    trap_community: str = ""  # from the environment (trap_community_env); empty: any community
+    trap_accept_unknown: bool = False  # also keep traps from addresses that are not known devices
+    trap_notify: tuple = ()  # trap names or OIDs that send a notification
 
 
 @dataclass(frozen=True)
@@ -123,6 +127,14 @@ def _parse_target(raw: dict, index: int) -> TargetSpec:
     return TargetSpec(name=name, snmp=snmp, metrics=metrics)
 
 
+def parse_listen(text: str) -> tuple[str, int]:
+    """Split "0.0.0.0:1162" or "[::]:1162" into address and port."""
+    host, _, port = text.rpartition(":")
+    if not host or not port.isdigit() or not 0 <= int(port) <= 65535:
+        raise ConfigError(f'server.trap_listen: must be "address:port", got {text!r}')
+    return host.strip("[]"), int(port)
+
+
 def load(path: str) -> Config:
     try:
         with open(path, "rb") as fh:
@@ -148,7 +160,15 @@ def load(path: str) -> Config:
             str(a["name"]): _secret(a, "token", "token_env", f"agent {a.get('name')!r}")
             for a in data.get("agent", [])
         },
+        trap_listen=str(srv.get("trap_listen", "")),
+        trap_community=_secret(srv, "trap_community", "trap_community_env", "server"),
+        trap_accept_unknown=bool(srv.get("trap_accept_unknown", False)),
+        trap_notify=tuple(str(x) for x in srv.get("trap_notify", [])),
     )
+    if server.trap_listen:
+        parse_listen(server.trap_listen)
+        if not server.database:
+            raise ConfigError("server.trap_listen needs [server] database, where traps are stored")
     if server.interval < 5:
         raise ConfigError("server.interval must be at least 5 seconds")
 

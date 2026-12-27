@@ -93,7 +93,45 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 """
 
+AVAILABILITY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS availability (
+    target   TEXT NOT NULL,
+    day      TEXT NOT NULL,
+    samples  INTEGER NOT NULL,
+    up       INTEGER NOT NULL,
+    PRIMARY KEY (target, day)
+);
+"""
+
+TRAPS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS traps (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts       INTEGER NOT NULL,
+    address  TEXT NOT NULL,
+    device   TEXT NOT NULL,
+    name     TEXT NOT NULL,
+    oid      TEXT NOT NULL,
+    detail   TEXT NOT NULL
+);
+"""
+
 MYSQL_SCHEMA = [
+    """CREATE TABLE IF NOT EXISTS availability (
+        target VARCHAR(128) NOT NULL,
+        day CHAR(10) NOT NULL,
+        samples INT NOT NULL,
+        up INT NOT NULL,
+        PRIMARY KEY (target, day)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS traps (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        ts BIGINT NOT NULL,
+        address VARCHAR(64) NOT NULL,
+        device VARCHAR(128) NOT NULL,
+        name VARCHAR(255) NOT NULL,
+        oid VARCHAR(255) NOT NULL,
+        detail TEXT NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
     """CREATE TABLE IF NOT EXISTS devices (
         id INT AUTO_INCREMENT PRIMARY KEY,
         name VARCHAR(63) NOT NULL UNIQUE,
@@ -320,7 +358,8 @@ class _Database:
             self.upsert_setting = ("INSERT INTO settings (key, value) VALUES (?, ?)"
                                    " ON CONFLICT(key) DO UPDATE SET value = excluded.value")
             self.insert_ignore = "INSERT OR IGNORE INTO"
-            self.schema = [SCHEMA, SETTINGS_SCHEMA, AGENTS_SCHEMA, TEMPLATES_SCHEMA, USERS_SCHEMA, AUDIT_SCHEMA]
+            self.schema = [SCHEMA, SETTINGS_SCHEMA, AGENTS_SCHEMA, TEMPLATES_SCHEMA, USERS_SCHEMA, AUDIT_SCHEMA,
+                           AVAILABILITY_SCHEMA, TRAPS_SCHEMA]
         self._create_tables()
         self.commit()
 
@@ -424,6 +463,51 @@ class DeviceStore:
                                     (limit,)).fetchall()
         return [{"ts": r["ts"], "actor": r["actor"], "role": r["role"], "action": r["action"], "target": r["target"],
                  "address": r["address"], "detail": r["detail"]} for r in rows]
+
+    # ------------------------------------------------------------ availability (one row per device and UTC day)
+
+    AVAILABILITY_KEEP_DAYS = 400
+
+    def record_availability(self, day: str, states: dict[str, bool], oldest_day: str = "") -> None:
+        """Add one sample per device to its row for `day`. Rows before `oldest_day` are removed."""
+        if self.dialect == "mysql":
+            change = "ON DUPLICATE KEY UPDATE samples = samples + 1, up = up + VALUES(up)"
+        else:
+            change = "ON CONFLICT(target, day) DO UPDATE SET samples = samples + 1, up = up + excluded.up"
+        with self._lock:
+            for target, up in states.items():
+                self._db.execute(f"INSERT INTO availability (target, day, samples, up) VALUES (?, ?, 1, ?) {change}",
+                                 (target, day, 1 if up else 0))
+            if oldest_day:
+                self._db.execute("DELETE FROM availability WHERE day < ?", (oldest_day,))
+            self._db.commit()
+
+    def list_availability(self, since_day: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute("SELECT target, day, samples, up FROM availability WHERE day >= ?",
+                                    (since_day,)).fetchall()
+        return [{"target": r["target"], "day": r["day"], "samples": r["samples"], "up": r["up"]} for r in rows]
+
+    # ------------------------------------------------------------ traps
+
+    TRAPS_KEEP = 5000
+
+    def record_trap(self, address: str, device: str, name: str, oid: str, detail: str) -> None:
+        with self._lock:
+            self._db.execute("INSERT INTO traps (ts, address, device, name, oid, detail) VALUES (?,?,?,?,?,?)",
+                             (int(time.time()), address[:64], device[:128], name[:255], oid[:255], detail[:2000]))
+            row = self._db.execute("SELECT MAX(id) AS m FROM traps").fetchone()
+            if row["m"] > self.TRAPS_KEEP:
+                self._db.execute("DELETE FROM traps WHERE id <= ?", (row["m"] - self.TRAPS_KEEP,))
+            self._db.commit()
+
+    def list_traps(self, limit: int = 100, device: str = "") -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 500))
+        where, params = (" WHERE device = ?", (device, limit)) if device else ("", (limit,))
+        with self._lock:
+            rows = self._db.execute(f"SELECT ts, address, device, name, oid, detail FROM traps{where}"
+                                    " ORDER BY id DESC LIMIT ?", params).fetchall()
+        return [{k: r[k] for k in ("ts", "address", "device", "name", "oid", "detail")} for r in rows]
 
     # ------------------------------------------------------------ users (viewer and admin accounts)
 

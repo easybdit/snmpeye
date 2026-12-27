@@ -29,7 +29,7 @@ class MariaDbStoreTests(unittest.TestCase):
         conn = pymysql.connect(host=p.hostname, port=p.port or 3306, user=unquote(p.username or ""),
                                password=unquote(p.password or ""), database=unquote(p.path.lstrip("/")))
         with conn.cursor() as cur:
-            for t in ("devices", "settings", "agents", "templates"):
+            for t in ("devices", "settings", "agents", "templates", "availability", "traps"):
                 cur.execute(f"DROP TABLE IF EXISTS {t}")
         conn.commit()
         conn.close()
@@ -64,6 +64,14 @@ class MariaDbStoreTests(unittest.TestCase):
         self.assertEqual(self.store.get_setting("probe"), "two")
         self.assertFalse(self.store.set_setting_if_absent("probe", "three"))
         self.assertTrue(self.store.set_setting_if_absent("fresh", "x"))
+
+    def test_availability_and_traps(self):
+        self.store.record_availability("2026-12-28", {"m1": True, "m2": False})
+        self.store.record_availability("2026-12-28", {"m1": False}, oldest_day="2026-01-01")
+        rows = {r["target"]: (r["samples"], r["up"]) for r in self.store.list_availability("2026-12-28")}
+        self.assertEqual((rows["m1"], rows["m2"]), ((2, 1), (1, 0)))
+        self.store.record_trap("192.0.2.1", "m1", "linkDown", "1.3.6.1.6.3.1.1.5.3", "x=1")
+        self.assertEqual(self.store.list_traps(device="m1")[0]["name"], "linkDown")
 
     def test_agents_store_only_hashes(self):
         token = self.store.create_agent("web-1")

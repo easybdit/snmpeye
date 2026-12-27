@@ -1,7 +1,8 @@
-"""SNMP access through the net-snmp command-line tools (snmpget, snmpwalk).
+"""SNMP access: get and walk one device.
 
-Only the standard library is used. Output is parsed in one place so the
-backend can be replaced later without touching the collector.
+v1 and v2c use the built-in client (snmp_native). v3 uses the net-snmp
+command-line tools (snmpget, snmpwalk). Set SNMPEYE_SNMP_BACKEND=cli to use the
+tools for every version.
 """
 
 from __future__ import annotations
@@ -10,6 +11,8 @@ import os
 import shutil
 import subprocess
 from dataclasses import dataclass, field
+
+from . import snmp_native
 
 
 class SnmpError(Exception):
@@ -85,7 +88,7 @@ def _run(tool: str, target: SnmpTarget, oid: str, extra_flags: list[str]) -> str
 def _clean(value: str) -> str:
     value = value.strip()
     if len(value) >= 2 and value[0] == value[-1] == '"':
-        value = value[1:-1]
+        value = value[1:-1].strip()  # hex strings end with a space inside the quotes
     return value
 
 
@@ -101,18 +104,50 @@ def parse_number(value: str) -> float:
         raise SnmpError(f"not a number: {value!r}") from exc
 
 
+# Output flags for the tools: q quick, v value only, n numeric OIDs, t TimeTicks as a plain
+# number, e enums as numbers. Without t and e a real device answers "0:0:20:33.45" and "up".
+GET_FLAGS = ["-Oqvte"]
+WALK_FLAGS = ["-Oqnte"]
+
+
+def _use_tools(target: SnmpTarget) -> bool:
+    return target.version not in ("1", "2c") or os.environ.get("SNMPEYE_SNMP_BACKEND", "") == "cli"
+
+
+def _session(target: SnmpTarget) -> snmp_native.Session:
+    return snmp_native.Session(target.host, target.port, target.version, target.community,
+                               target.timeout, target.retries)
+
+
+def is_missing(value: str) -> bool:
+    """True when the device answered that it does not have this OID."""
+    return value.startswith(("No Such ", "No more variables"))
+
+
 def get(target: SnmpTarget, oid: str) -> str:
     """Return the value of one OID as text (quotes removed)."""
-    return _clean(_run("snmpget", target, oid, ["-Oqv"]))
+    if _use_tools(target):
+        return _clean(_run("snmpget", target, oid, GET_FLAGS))
+    try:
+        with _session(target) as session:
+            return session.get(oid).strip()
+    except snmp_native.NativeError as exc:
+        raise SnmpError(str(exc)) from exc
 
 
 def walk(target: SnmpTarget, oid: str) -> dict[str, str]:
     """Return {index suffix: value} for every OID under `oid`.
 
-    Uses -Oqn so each line is "<full numeric OID> <value>" and the index can
-    be read from the OID tail.
+    With the tools, each line is "<full numeric OID> <value>" and the index is
+    read from the OID tail.
     """
-    out = _run("snmpwalk", target, oid, ["-Oqn"])
+    if not _use_tools(target):
+        try:
+            with _session(target) as session:
+                return {k: v.strip() for k, v in session.walk(oid).items()}
+        except snmp_native.NativeError as exc:
+            raise SnmpError(str(exc)) from exc
+    out = _run("snmpwalk", target, oid, WALK_FLAGS)
     base = oid.strip(".")
     result: dict[str, str] = {}
     for line in out.splitlines():
@@ -129,9 +164,9 @@ def walk(target: SnmpTarget, oid: str) -> dict[str, str]:
     return result
 
 
-def ping_ok() -> bool:
-    """True if the net-snmp tools are installed (used by the CLI doctor check)."""
-    return bool(shutil.which("snmpget")) and bool(shutil.which("snmpwalk"))
+def tools_missing(targets: list[SnmpTarget]) -> bool:
+    """True if a target needs the net-snmp tools and they are not installed."""
+    return any(_use_tools(t) for t in targets) and not (shutil.which("snmpget") and shutil.which("snmpwalk"))
 
 
 def tools_dir_from_env() -> str | None:

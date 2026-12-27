@@ -1,41 +1,33 @@
-# Builds .rpm (and .deb) with nfpm: https://nfpm.goreleaser.com
-# Example: nfpm package --packager rpm --config packaging/nfpm.yaml --target dist/
-# The .rpm build is not tested on this machine. Test it on Fedora or RHEL before release.
+# Builds the .rpm with nfpm (https://nfpm.goreleaser.com). Run scripts/build-rpm.sh, which prepares dist/rpm-root.
 name: snmpeye
 arch: noarch
 platform: linux
-version: "0.1.0"
-section: net
+version: "${VERSION}"
 maintainer: "Md Murad Hosen"
 description: |
   SNMP polling and push agents, exported to Prometheus.
 homepage: https://github.com/easybdit/snmpeye
 license: GPL-3.0-or-later
 depends:
-  - python3
-  - net-snmp-utils
+  - python3 >= 3.11
+  - shadow-utils
+recommends:
+  - net-snmp-utils # only for SNMPv3 devices
 contents:
-  - src: ./snmpeye/
-    dst: /usr/lib/snmpeye/snmpeye/
-  - src: ./ui/
-    dst: /usr/share/snmpeye/ui/
-  - src: ./packaging/snmpeye-wrapper
-    dst: /usr/bin/snmpeye
-    file_info:
-      mode: 0755
-  - src: ./deploy/snmpeye.service
-    dst: /usr/lib/systemd/system/snmpeye.service
-  - src: ./deploy/snmpeye-agent.service
-    dst: /usr/lib/systemd/system/snmpeye-agent.service
+  - src: ./dist/rpm-root/
+    dst: /
+    type: tree
   - src: ./packaging/snmpeye.toml
     dst: /etc/snmpeye/snmpeye.toml
-    type: config
+    type: config|noreplace
+    file_info:
+      mode: 0644
   - src: ./deploy/env.example
     dst: /etc/snmpeye/env
-    type: config
+    type: config|noreplace
     file_info:
       mode: 0640
-  - src: ./README.md
-    dst: /usr/share/doc/snmpeye/README.md
-  - src: ./LICENSE
-    dst: /usr/share/doc/snmpeye/LICENSE
+scripts:
+  preinstall: ./packaging/rpm/preinstall.sh
+  postinstall: ./packaging/rpm/postinstall.sh
+  preremove: ./packaging/rpm/preremove.sh

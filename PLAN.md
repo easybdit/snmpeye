@@ -21,7 +21,7 @@ Both feed one `/metrics` endpoint in Prometheus format, so Prometheus and Grafan
 ## 3. Design decisions
 
 - **Python 3 standard library only.** No pip dependencies, so install is simple on Debian, RHEL and Alpine.
-- **SNMP through the net-snmp CLI** (`snmpget`, `snmpwalk`). It is mature, supports v3, and is packaged on every distro. Output is parsed in one module, so a native library can replace it later.
+- **SNMP v1 and v2c are built in** (`ber.py`, `snmp_native.py`). SNMPv3 goes through the net-snmp CLI, because its encryption is not in the Python standard library.
 - **Config in TOML** (`tomllib`, stdlib since Python 3.11).
 - **Collector runs in the background.** `/metrics` serves the last results, so a slow device never blocks a Prometheus scrape.
 - **Failures are data.** A failed target gives `snmpeye_up{target="x"} 0`, not a crash.
@@ -38,21 +38,22 @@ Both feed one `/metrics` endpoint in Prometheus format, so Prometheus and Grafan
 | 3 | Tests (fake `snmpget`/`snmpwalk`), GitHub Actions CI | done |
 | 4 | Threshold alerts: webhook, Slack, Telegram, email | done |
 | 5 | Web UI: English and Bangla, time zones, alerts panel | done |
-| 6 | Docker image, `docker-compose` with Prometheus and Grafana | image built and tested on Python 3.14; the full compose stack is not tested yet |
-| 7 | `.deb` package (built and tested); `.rpm` config (not built here) | `.deb` done, `.rpm` pending |
+| 6 | Docker image, `docker-compose` with Prometheus and Grafana | done, the full stack was started and checked |
+| 7 | `.deb` package (built and tested); `.rpm` package | done, `.rpm` installed and started on Fedora |
 | 8 | Setup wizard, device database (SQLite or MariaDB), roles, audit log | done |
 | 9 | Discovery, inventory and CSV, graph presets, LLDP map, alert hold and escalation | done |
-| 10 | SLA report, alert schedules, graph template editor, SNMP traps, more maps, in-process SNMP | in progress |
+| 10 | SLA report, alert schedules, maintenance, graph template editor, SNMP traps, map editing, built-in SNMP client | done |
 
 ## 5. Risks and limits (v0.1)
 
-- Only SNMP GET and WALK are used. Traps are not received yet.
+- Only reading is supported (get and walk), plus receiving v1 and v2c traps. SNMPv3 traps are not received.
 - Agent state is kept in memory. A server restart clears agent data until the next push. Persistence (SQLite) is planned.
-- Real SNMP devices were not tested in v0.1. Tests use a fake `snmpget`. Tests against real `snmpd` need a host where it can be installed.
+- Tested with a real net-snmp `snmpd`. Routers, switches and OLTs from other vendors are not tested yet.
 - The agent sends data over HTTP inside the LAN, or HTTPS in production. TLS is the reverse proxy's job (nginx) in v0.1.
 
 ## 6. Test plan
 
 - Unit tests: config parsing, OID scaling, Prometheus text output, token check, agent payload.
 - Fake-tool tests: `snmpget` and `snmpwalk` replaced by scripts in a temp PATH, covering success, timeout and bad output.
-- Later: integration test against `snmpd` in CI (Docker service).
+- The built-in client is tested against a small agent in `tests/test_snmp_native.py` that speaks real SNMP packets.
+- Later: integration test against `snmpd` in CI.

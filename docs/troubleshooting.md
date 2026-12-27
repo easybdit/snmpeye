@@ -15,7 +15,8 @@ Start with the logs, then the command that tests one thing at a time.
 | `environment variable X is not set` | Set the variable in the service environment, then restart. |
 | `target names must be unique` | Two `[[target]]` blocks have the same `name`. |
 | `alert #N: missing 'metric'` | A required key is missing in that `[[alert]]`. |
-| `net-snmp tools (snmpget, snmpwalk) not found` | Install `snmp` (Debian or Ubuntu) or `net-snmp-utils` (Fedora or RHEL). |
+| `SNMPv3 devices need the net-snmp tools` | Install `snmp` (Debian or Ubuntu) or `net-snmp-utils` (Fedora or RHEL). |
+| `escalates to 'X', but no [[notifier]] has that name` | Give a `[[notifier]]` that `name`, or correct the name in the rule. |
 | `Address already in use` | Another program uses port 9810. Change `listen_port`. |
 
 ## Devices show "down"

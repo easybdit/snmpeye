@@ -34,6 +34,8 @@ class TargetResult:
 def _poll_metric(target: TargetSpec, metric: MetricSpec) -> list[Sample]:
     if not metric.walk:
         raw = snmp.get(target.snmp, metric.oid)
+        if snmp.is_missing(raw):
+            return []  # the device answers but does not have this value; it is still up
         return [Sample(metric.name, (), snmp.parse_number(raw) * metric.scale, metric.type)]
     samples = []
     for index, raw in snmp.walk(target.snmp, metric.oid).items():
@@ -61,11 +63,12 @@ def poll_target(target: TargetSpec) -> TargetResult:
 class Collector:
     """Runs poll_target for every target on an interval in a daemon thread."""
 
-    def __init__(self, config: Config, history=None, targets=None):
+    def __init__(self, config: Config, history=None, targets=None, on_results=None):
         self._config = config
         self._history = history
         # Called every cycle: returns the current targets (config file + database devices).
         self._targets = targets or (lambda: list(config.targets))
+        self._on_results = on_results  # called after every cycle with the list of results
         self._lock = threading.Lock()
         self._results: dict[str, TargetResult] = {}
         self._stop = threading.Event()
@@ -74,6 +77,9 @@ class Collector:
     def snapshot(self) -> list[TargetResult]:
         with self._lock:
             return [self._results[t.name] for t in self._targets() if t.name in self._results]
+
+    def target_names(self) -> list[str]:
+        return [t.name for t in self._targets()]
 
     def poll_once(self) -> None:
         targets = self._targets()
@@ -91,6 +97,8 @@ class Collector:
                 for s in result.samples:
                     self._history.record(s.metric, {"target": result.name, **dict(s.labels)},
                                          result.checked_at, s.value)
+        if self._on_results is not None:
+            self._on_results(results)
 
     def _loop(self) -> None:
         interval = self._config.server.interval

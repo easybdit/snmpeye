@@ -25,6 +25,10 @@ The file has these sections:
 | `history_points` | `360` | Values kept per series for the built-in graphs. 360 at a 60 s interval is 6 hours. |
 | `admin_token_env` | `SNMPEYE_ADMIN_TOKEN` | Name of the environment variable that holds an optional admin token for scripts and the API. The web UI uses the admin password instead. |
 | `serve_ui` | `true` | Serve the web UI at `/`. Set `false` when another web server serves it. |
+| `trap_listen` | empty (off) | Address and port for SNMP traps, for example `0.0.0.0:1162`. Needs `database`. See [SNMP traps](traps.md). |
+| `trap_community_env` | | Variable holding the community that traps must carry. Empty: any community. |
+| `trap_accept_unknown` | `false` | Keep traps from addresses that are not known devices. |
+| `trap_notify` | `[]` | Trap names or OIDs that send a notification, for example `["linkDown"]`. |
 | `ui_dir` | auto | Folder with the UI files. Empty means: the `ui/` folder of a source checkout, or `/usr/share/snmpeye/ui` for the package. |
 
 ## `[[agent]]`

@@ -68,7 +68,7 @@ docker compose up -d</code></pre>
     <button class="copy" data-copy="cmd-docker" type="button">Copy</button>
   </div>
   <div id="tab-deb" class="tabpanel" role="tabpanel" aria-labelledby="t-deb" hidden>
-    <p>Needs Python 3.11 or newer and the net-snmp tools.</p>
+    <p>Needs Python 3.11 or newer. SNMPv3 devices also need the <code>snmp</code> package.</p>
     <pre><code id="cmd-deb">sudo apt install python3 snmp
 git clone https://github.com/easybdit/snmpeye.git
 cd snmpeye

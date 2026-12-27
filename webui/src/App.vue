@@ -9,6 +9,9 @@ import Overview from "./pages/Overview.vue";
 import Device from "./pages/Device.vue";
 import Host from "./pages/Host.vue";
 import Devices from "./pages/Devices.vue";
+import MapPage from "./pages/MapPage.vue";
+import Reports from "./pages/Reports.vue";
+import Events from "./pages/Events.vue";
 
 const REFRESH_MS = 30000;
 let timer = null;
@@ -29,6 +32,9 @@ const page = computed(() => {
     case "device": return Device;
     case "host": return Host;
     case "devices": return Devices;
+    case "map": return MapPage;
+    case "reports": return Reports;
+    case "events": return Events;
     default: return Overview;
   }
 });
@@ -39,6 +45,9 @@ const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const links = [
   { key: "overview", href: "#/", label: "nav.overview", icon: "M3 12l9-8 9 8v8a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z" },
   { key: "devices", href: "#/devices", label: "nav.devices", icon: "M4 6h16v8H4zM9 18h6M12 14v4" },
+  { key: "map", href: "#/map", label: "nav.map", icon: "M6 6h.01M18 8h.01M12 18h.01M6 6l12 2M18 8l-6 10M6 6l6 12" },
+  { key: "events", href: "#/events", label: "nav.events", icon: "M12 4a5 5 0 015 5v4l2 3H5l2-3V9a5 5 0 015-5zM10 19h4" },
+  { key: "reports", href: "#/reports", label: "nav.reports", icon: "M5 20V10M12 20V4M19 20v-7" },
 ];
 const linkClass = (key) => (route.value.page === key
   ? "bg-brand-soft text-brand dark:bg-brand/15 dark:text-brand-dark"
@@ -83,13 +92,13 @@ const linkClass = (key) => (route.value.page === key
       <div class="min-w-0 flex-1">
         <!-- top bar: mobile brand + tabs, error state -->
         <header class="sticky top-0 z-10 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur lg:px-8 dark:border-slate-800 dark:bg-slate-900/90">
-          <div class="flex items-center gap-3">
+          <div class="flex flex-wrap items-center gap-3">
             <a href="#/" class="flex items-center gap-2 font-bold text-slate-900 lg:hidden dark:text-white">
               <svg viewBox="0 0 32 32" class="h-7 w-7 text-brand" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor" opacity=".14" /><circle cx="16" cy="16" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6" /><circle cx="16" cy="16" r="2" fill="currentColor" /></svg>
               SNMPeye
             </a>
-            <nav class="flex gap-1 text-sm lg:hidden" aria-label="Main mobile">
-              <a v-for="l in links" :key="l.key" :href="l.href" class="rounded-lg px-3 py-1.5" :class="linkClass(l.key)">{{ t(l.label) }}</a>
+            <nav class="order-last flex w-full gap-1 overflow-x-auto text-sm lg:hidden" aria-label="Main mobile">
+              <a v-for="l in links" :key="l.key" :href="l.href" class="flex-none rounded-lg px-3 py-1.5" :class="linkClass(l.key)">{{ t(l.label) }}</a>
             </nav>
             <div class="ml-auto flex items-center gap-3 text-sm">
               <span v-if="store.error" class="pill pill-bad">{{ t("status.unreachable", { error: store.error }) }}</span>

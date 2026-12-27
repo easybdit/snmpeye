@@ -19,7 +19,7 @@ cp -r "$ROOT/ui" "$PKG/usr/share/snmpeye/ui"
 # Command wrapper: runs the packaged Python code with the system interpreter.
 cat > "$PKG/usr/bin/snmpeye" <<'WRAP'
 #!/bin/sh
-PYTHONPATH=/usr/lib/snmpeye exec /usr/bin/python3 -m snmpeye "$@"
+PYTHONPATH=/usr/lib/snmpeye exec /usr/bin/python3 -B -m snmpeye "$@"
 WRAP
 chmod 0755 "$PKG/usr/bin/snmpeye"
 

@@ -111,7 +111,7 @@ const diskUsed = (m) => (m.disk_used_bytes != null && m.disk_total_bytes ? Math.
             </tr>
             <tr v-for="(e, i) in store.alerts.history.slice(0, 50)" :key="'h' + i">
               <td class="td whitespace-nowrap">{{ localTime(e.timestamp) }}</td><td class="td">{{ e.rule }}</td>
-              <td class="td"><StatusPill :ok="e.state !== 'firing'" :ok-text="t('state.resolved')" :bad-text="t('state.firing')" /></td>
+              <td class="td"><StatusPill :ok="e.state === 'resolved' ? true : e.state === 'trap' ? null : false" :ok-text="t('state.resolved')" :bad-text="t(e.state === 'trap' ? 'state.trap' : e.state === 'escalated' ? 'state.escalated' : 'state.firing')" /></td>
               <td class="td text-slate-500">{{ e.title }}</td>
             </tr>
             <tr v-if="!store.alerts.active.length && !store.alerts.history.length"><td colspan="4" class="py-8 text-center text-sm text-slate-500">{{ t("empty.alerts") }}</td></tr>

@@ -51,7 +51,7 @@ class FakeTools(unittest.TestCase):
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(body.format(py=shutil.which("python3") or "/usr/bin/env python3"))
             os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
-        self._env = mock.patch.dict(os.environ, {"PATH": self._tmp + os.pathsep + os.environ.get("PATH", "")})
+        self._env = mock.patch.dict(os.environ, {"SNMPEYE_SNMP_BACKEND": "cli", "PATH": self._tmp + os.pathsep + os.environ.get("PATH", "")})
         self._env.start()
 
     def tearDown(self):
@@ -149,7 +149,7 @@ class SnmpTests(FakeTools):
 
     def test_missing_tool_is_reported(self):
         target = snmp.SnmpTarget(host="192.0.2.10")
-        with mock.patch.dict(os.environ, {"PATH": "/nonexistent"}):
+        with mock.patch.dict(os.environ, {"PATH": "/nonexistent", "SNMPEYE_SNMP_BACKEND": "cli"}):
             with self.assertRaises(snmp.SnmpError):
                 snmp.get(target, "1.3.6.1.2.1.1.3.0")
 

@@ -46,6 +46,21 @@ const metrics = computed(() => {
 });
 const useRate = (m) => (activePreset.value ? activePreset.value.rate : COUNTER.test(m));
 const unitFor = (m) => (activePreset.value ? activePreset.value.unit : (COUNTER.test(m) ? "/s" : ""));
+// Combined presets: one graph with every metric, or one graph per interface (or other label value).
+const partsOf = (p) => metrics.value.map((m) => ({ metric: m, ...(p.styles[m] || {}) }));
+const combined = computed(() => {
+  const p = activePreset.value;
+  if (!p || p.layout === "separate" || !target.value || !metrics.value.length) return [];
+  const base = { target: target.value.name };
+  if (p.layout === "combined") return [{ key: "all", title: p.title, filters: base }];
+  const seen = new Map();
+  for (const s of target.value.samples) {
+    if (!metrics.value.includes(s.metric)) continue;
+    const text = labelText(s.labels);
+    if (!seen.has(text)) seen.set(text, { key: text, title: text === "-" ? p.title : `${p.title}: ${text}`, filters: { ...base, ...s.labels } });
+  }
+  return [...seen.values()];
+});
 const latest = computed(() => (target.value ? target.value.samples : []));
 const labelText = (labels) => Object.entries(labels).map(([k, v]) => `${k} ${v}`).join(" ") || "-";
 </script>
@@ -88,7 +103,9 @@ const labelText = (labels) => Object.entries(labels).map(([k, v]) => `${k} ${v}`
     <div class="grid gap-5 lg:grid-cols-2">
       <ChartCard v-if="target" :title="t('chart.reachable')" metric="up" :filters="{ target: target.name }" :since="RANGES[range]" :refresh-key="store.updatedAt" />
       <ChartCard v-else-if="saved" :title="t('chart.reachable')" metric="up" :filters="{ target: route.name }" :since="RANGES[range]" :refresh-key="store.updatedAt" />
-      <ChartCard v-for="m in metrics" :key="preset + m" :title="useRate(m) ? `${m} (${t('chart.perSecond')})` : m"
+      <ChartCard v-for="c in combined" :key="preset + c.key" :title="c.title" :parts="partsOf(activePreset)" :filters="c.filters"
+        :as-rate="activePreset.rate" :unit="activePreset.unit" :area="activePreset.kind === 'area'" :since="RANGES[range]" :refresh-key="store.updatedAt" />
+      <ChartCard v-for="m in (combined.length ? [] : metrics)" :key="preset + m" :title="useRate(m) ? `${m} (${t('chart.perSecond')})` : m"
         :metric="m" :filters="{ target: target.name }" :as-rate="useRate(m)" :unit="unitFor(m)"
         :since="RANGES[range]" :refresh-key="store.updatedAt" />
     </div>

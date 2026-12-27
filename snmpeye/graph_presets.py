@@ -6,10 +6,17 @@ Built-in presets ship with SNMPeye. Custom presets are validated with
 
 from __future__ import annotations
 
+import math
 import re
 
 NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,63}")
 METRIC_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")
+COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}")
+KINDS = ("line", "area")
+# separate: one graph per metric. combined: all metrics in one graph.
+# per_index: like combined, with one graph for each interface (or other label value).
+LAYOUTS = ("separate", "combined", "per_index")
+MAX_CUSTOM = 100
 
 BUILTIN_PRESETS: dict[str, dict] = {
     "interface-traffic": {
@@ -20,6 +27,18 @@ BUILTIN_PRESETS: dict[str, dict] = {
         "unit": "bytes/s",
         "rate": True,
         "kind": "line",
+    },
+    "interface-bandwidth": {
+        "name": "interface-bandwidth",
+        "title": "Interface bandwidth",
+        "description": "Inbound and outbound bits per second, one graph per interface.",
+        "metrics": ["if_in_octets", "if_out_octets"],
+        "unit": "bit/s",
+        "rate": True,
+        "kind": "area",
+        "layout": "per_index",
+        "styles": {"if_in_octets": {"label": "In", "color": "#15803d", "factor": 8},
+                   "if_out_octets": {"label": "Out", "color": "#3b6fe0", "factor": 8}},
     },
     "interface-errors": {
         "name": "interface-errors",
@@ -94,6 +113,13 @@ def validate_preset(data: dict, known_metrics: set[str]) -> dict:
     if not isinstance(rate, bool):
         raise ValueError("rate: must be true or false")
 
+    kind = data.get("kind", "line")
+    if kind not in KINDS:
+        raise ValueError(f"kind: must be one of {', '.join(KINDS)}")
+    layout = data.get("layout", "separate")
+    if layout not in LAYOUTS:
+        raise ValueError(f"layout: must be one of {', '.join(LAYOUTS)}")
+
     return {
         "name": name,
         "title": title,
@@ -101,14 +127,37 @@ def validate_preset(data: dict, known_metrics: set[str]) -> dict:
         "metrics": clean_metrics,
         "unit": unit,
         "rate": rate,
-        "kind": "line",
+        "kind": kind,
+        "layout": layout,
+        "styles": _styles(data.get("styles", {}), clean_metrics),
     }
+
+
+def _styles(raw: object, metrics: list[str]) -> dict[str, dict]:
+    """Optional label, colour and factor per metric."""
+    if not isinstance(raw, dict):
+        raise ValueError("styles: must be an object of metric name to style")
+    out = {}
+    for metric, style in raw.items():
+        if metric not in metrics:
+            raise ValueError(f"styles: {metric!r} is not in the metric list")
+        if not isinstance(style, dict):
+            raise ValueError(f"styles: {metric!r} must be an object")
+        color = style.get("color", "")
+        if not isinstance(color, str) or (color and not COLOR_RE.fullmatch(color)):
+            raise ValueError(f"styles: the colour of {metric!r} must look like #3b6fe0")
+        factor = style.get("factor", 1)
+        if isinstance(factor, bool) or not isinstance(factor, (int, float)) or not math.isfinite(factor) or factor == 0:
+            raise ValueError(f"styles: the factor of {metric!r} must be a number other than 0")
+        out[metric] = {"label": _text({"label": style.get("label", "")}, "label", 40), "color": color, "factor": factor}
+    return out
 
 
 def all_presets(custom: list[dict]) -> list[dict]:
     """Built-in presets first, then custom ones; each gets a `builtin` flag."""
-    out = [{**p, "builtin": True} for p in BUILTIN_PRESETS.values()]
-    out.extend({**p, "builtin": False} for p in custom)
+    defaults = {"kind": "line", "layout": "separate", "styles": {}}  # presets saved by older versions lack these
+    out = [{**defaults, **p, "builtin": True} for p in BUILTIN_PRESETS.values()]
+    out.extend({**defaults, **p, "builtin": False} for p in custom)
     return out
 
 

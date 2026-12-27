@@ -1,8 +1,12 @@
 <script setup>
-// Network map from LLDP neighbours. Plain SVG, nodes on a circle, refreshed every 60 seconds.
+// Network map from LLDP neighbours and hand-made links. Plain SVG, refreshed every 60 seconds.
+// Devices sit on a circle until an admin drags them to a place of their own (`editable`).
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { get } from "../lib/api.js";
+import { api, get } from "../lib/api.js";
+import { store } from "../lib/store.js";
 import { t } from "../lib/i18n.js";
+
+const props = defineProps({ editable: { type: Boolean, default: false } });
 
 const REFRESH_MS = 60000;
 const CX = 300;
@@ -15,17 +19,59 @@ const COLOR = { up: "#22c55e", down: "#ef4444", unknown: "#94a3b8" };
 
 const data = ref({ nodes: [], edges: [] });
 const error = ref("");
+const saved = ref({ positions: {}, links: [] });
+const canEdit = computed(() => props.editable && store.signedIn && store.role === "admin");
 let timer = null;
 
 async function load() {
   try {
-    const d = await get("/api/v1/topology");
+    const [d, custom] = await Promise.all([get("/api/v1/topology"), get("/api/v1/map-layout")]);
+    if (!drag) saved.value = custom;
     data.value = { nodes: d?.nodes ?? [], edges: d?.edges ?? [] };
     error.value = "";
   } catch (err) {
     error.value = err.message;
   }
 }
+
+async function save(next) {
+  try {
+    saved.value = await api("PUT", "/api/v1/map-layout", next);
+    await load();
+  } catch (err) { error.value = err.message; }
+}
+
+// ---- drag a device to its place
+const svg = ref(null);
+let drag = null; // { name, moved }
+function point(ev) {
+  const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.value.getScreenCTM().inverse());
+  return [Math.min(600, Math.max(0, p.x)), Math.min(600, Math.max(0, p.y))];
+}
+function startDrag(ev, name) {
+  if (!canEdit.value) return;
+  drag = { name, moved: false };
+  ev.currentTarget.setPointerCapture(ev.pointerId);
+}
+function moveDrag(ev) {
+  if (!drag) return;
+  drag.moved = true;
+  saved.value = { ...saved.value, positions: { ...saved.value.positions, [drag.name]: point(ev) } };
+}
+async function endDrag() {
+  const moved = drag?.moved;
+  drag = null;
+  if (moved) await save(saved.value);
+}
+function open(p) { if (!canEdit.value && p.known && p.up !== null) location.hash = "#/device/" + encodeURIComponent(p.name); }
+
+// ---- links that LLDP cannot see
+const link = ref({ from: "", to: "", label: "" });
+async function addLink() {
+  await save({ ...saved.value, links: [...saved.value.links, { ...link.value }] });
+  if (!error.value) link.value = { from: "", to: "", label: "" };
+}
+const removeLink = (i) => save({ ...saved.value, links: saved.value.links.filter((_, k) => k !== i) });
 
 function colourFor(p) {
   if (!p.known) return COLOR.unknown;
@@ -70,6 +116,11 @@ const layout = computed(() => {
     });
   }
 
+  for (const [name, xy] of Object.entries(saved.value.positions)) {
+    const p = pos.get(name);
+    if (p) Object.assign(p, { x: xy[0], y: xy[1], placed: true });
+  }
+
   const at = (name) => pos.get(name) ?? { x: CX, y: CY };
   const lines = edges.map((e, i) => {
     const A = at(e.from);
@@ -79,6 +130,9 @@ const layout = computed(() => {
       x1: A.x, y1: A.y, x2: B.x, y2: B.y,
       fromPort: e.from_port,
       toPort: e.to_port,
+      manual: !!e.manual,
+      label: e.label,
+      middle: { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 - 5 },
       // Port labels sit 20% and 80% along the line, so each end has its own text.
       fromAt: { x: A.x + (B.x - A.x) * 0.2, y: A.y + (B.y - A.y) * 0.2 },
       toAt: { x: A.x + (B.x - A.x) * 0.8, y: A.y + (B.y - A.y) * 0.8 },
@@ -88,6 +142,7 @@ const layout = computed(() => {
   const nodeList = [...pos.values()].map((p) => {
     const cos = Math.cos(p.a);
     const dist = p.known ? R + 30 : UR + 22;
+    if (p.placed) return { ...p, fill: colourFor(p), labelX: p.x, labelY: p.y + 26, anchor: "middle" };
     return {
       ...p,
       fill: colourFor(p),
@@ -121,7 +176,7 @@ onUnmounted(() => {
     <p v-if="error" class="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{{ error }}</p>
 
     <div v-if="data.nodes.length" class="overflow-x-auto">
-      <svg :viewBox="VIEW" role="img" :aria-label="t('topology.title')" class="mx-auto block h-auto w-full max-w-3xl">
+      <svg ref="svg" :viewBox="VIEW" role="img" :aria-label="t('topology.title')" class="mx-auto block h-auto w-full max-w-3xl">
         <line
           v-for="l in layout.lines"
           :key="'e' + l.key"
@@ -129,7 +184,9 @@ onUnmounted(() => {
           stroke="currentColor"
           class="text-slate-400 dark:text-slate-500"
           stroke-width="1.5"
+          :stroke-dasharray="l.manual ? '6 4' : null"
         />
+        <text v-for="l in layout.lines.filter((x) => x.label)" :key="'ml' + l.key" :x="l.middle.x" :y="l.middle.y" font-size="10" text-anchor="middle" class="fill-current text-slate-500">{{ l.label }}</text>
         <template v-if="layout.showPorts">
           <text
             v-for="l in layout.lines.filter((x) => x.fromPort)"
@@ -148,7 +205,8 @@ onUnmounted(() => {
             class="fill-current text-slate-500"
           >{{ l.toPort }}</text>
         </template>
-        <g v-for="p in layout.nodes" :key="'n' + p.name">
+        <g v-for="p in layout.nodes" :key="'n' + p.name" :data-node="p.name" :class="canEdit ? 'cursor-move' : p.up !== null ? 'cursor-pointer' : ''" :style="canEdit ? 'touch-action: none' : ''"
+          @pointerdown="startDrag($event, p.name)" @pointermove="moveDrag" @pointerup="endDrag" @pointercancel="endDrag" @click="open(p)">
           <circle :cx="p.x" :cy="p.y" r="14" :fill="p.fill" stroke="#ffffff" stroke-width="2">
             <title>{{ p.known ? p.name : p.name + ' (' + t('topology.unknown') + ')' }}</title>
           </circle>
@@ -165,5 +223,25 @@ onUnmounted(() => {
 
     <p v-if="data.nodes.length && !data.edges.length" class="py-2 text-center text-sm text-slate-500">{{ t("topology.noLinks") }}</p>
     <p v-else-if="!data.nodes.length && !error" class="py-6 text-center text-sm text-slate-500">{{ t("topology.none") }}</p>
+
+    <template v-if="canEdit">
+      <p class="text-sm text-slate-500">{{ t("map.dragHint") }}</p>
+      <form class="grid gap-4 sm:grid-cols-4" @submit.prevent="addLink">
+        <label><span class="label">{{ t("map.from") }}</span><input v-model.trim="link.from" required maxlength="128" list="map-names" class="input" /></label>
+        <label><span class="label">{{ t("map.to") }}</span><input v-model.trim="link.to" required maxlength="128" list="map-names" class="input" /></label>
+        <label><span class="label">{{ t("map.label") }}</span><input v-model="link.label" maxlength="40" class="input" /></label>
+        <div class="flex items-end gap-2">
+          <button type="submit" class="btn btn-primary">{{ t("map.addLink") }}</button>
+          <button v-if="Object.keys(saved.positions).length" type="button" class="btn" @click="save({ ...saved, positions: {} })">{{ t("map.reset") }}</button>
+        </div>
+        <datalist id="map-names"><option v-for="n in data.nodes" :key="n.name" :value="n.name" /></datalist>
+      </form>
+      <ul v-if="saved.links.length" class="space-y-2 text-sm">
+        <li v-for="(l, i) in saved.links" :key="i" class="flex flex-wrap items-center gap-3">
+          <span>{{ l.from }} – {{ l.to }}<span v-if="l.label" class="text-slate-500"> ({{ l.label }})</span></span>
+          <button type="button" class="btn btn-danger" @click="removeLink(i)">{{ t("form.delete") }}</button>
+        </li>
+      </ul>
+    </template>
   </section>
 </template>

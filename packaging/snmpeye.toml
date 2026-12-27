@@ -8,3 +8,4 @@ listen_host = "127.0.0.1"
 listen_port = 9810
 interval = 60
 workers = 8
+database = "/var/lib/snmpeye/snmpeye.db"    # devices, accounts and settings from the web UI

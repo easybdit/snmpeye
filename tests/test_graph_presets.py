@@ -21,11 +21,11 @@ def good(**overrides):
 
 
 class BuiltinPresetTests(unittest.TestCase):
-    def test_four_builtins(self):
-        self.assertEqual(len(BUILTIN_PRESETS), 4)
+    def test_builtins(self):
+        self.assertEqual(len(BUILTIN_PRESETS), 5)
         for key, preset in BUILTIN_PRESETS.items():
             self.assertEqual(key, preset["name"])
-            self.assertEqual(preset["kind"], "line")
+            self.assertIn(preset["kind"], ("line", "area"))
 
 
 class ValidatePresetTests(unittest.TestCase):
@@ -83,8 +83,8 @@ class LookupTests(unittest.TestCase):
 
     def test_all_presets_order_and_flags(self):
         presets = all_presets(self.custom)
-        self.assertEqual(len(presets), 5)
-        self.assertEqual([p["builtin"] for p in presets], [True] * 4 + [False])
+        self.assertEqual(len(presets), 6)
+        self.assertEqual([p["builtin"] for p in presets], [True] * 5 + [False])
         self.assertEqual(presets[-1]["name"], "my-preset.1_a")
 
     def test_find_builtin_and_custom(self):

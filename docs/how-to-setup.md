@@ -15,7 +15,7 @@ Parts 3 to 5 apply to both: adding devices, host agents, alerts, graphs.
 
 ### Step 1. Install
 
-You need Python 3.11 or newer and the SNMP tools.
+You need Python 3.11 or newer. The SNMP tools are for testing by hand and for SNMPv3 devices.
 
 - Debian or Ubuntu: `sudo apt install python3 snmp`
 - Fedora or RHEL: `sudo dnf install python3 net-snmp-utils`
