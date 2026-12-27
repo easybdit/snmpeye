@@ -1,0 +1,10 @@
+# Default configuration installed by the package.
+# Add [[target]] blocks for SNMP devices and [[agent]] blocks for hosts.
+# Secrets go in /etc/snmpeye/env, never in this file.
+# Full example: https://github.com/easybdit/snmpeye/blob/main/examples/snmpeye.toml
+
+[server]
+listen_host = "127.0.0.1"
+listen_port = 9810
+interval = 60
+workers = 8

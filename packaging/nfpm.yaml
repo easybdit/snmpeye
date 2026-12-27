@@ -1,0 +1,41 @@
+# Builds .rpm (and .deb) with nfpm: https://nfpm.goreleaser.com
+# Example: nfpm package --packager rpm --config packaging/nfpm.yaml --target dist/
+# The .rpm build is not tested on this machine. Test it on Fedora or RHEL before release.
+name: snmpeye
+arch: noarch
+platform: linux
+version: "0.1.0"
+section: net
+maintainer: "SNMPeye contributors <https://github.com/easybdit/snmpeye>"
+description: |
+  SNMP polling and push agents, exported to Prometheus.
+homepage: https://github.com/easybdit/snmpeye
+license: GPL-3.0-or-later
+depends:
+  - python3
+  - net-snmp-utils
+contents:
+  - src: ./snmpeye/
+    dst: /usr/lib/snmpeye/snmpeye/
+  - src: ./ui/
+    dst: /usr/share/snmpeye/ui/
+  - src: ./packaging/snmpeye-wrapper
+    dst: /usr/bin/snmpeye
+    file_info:
+      mode: 0755
+  - src: ./deploy/snmpeye.service
+    dst: /usr/lib/systemd/system/snmpeye.service
+  - src: ./deploy/snmpeye-agent.service
+    dst: /usr/lib/systemd/system/snmpeye-agent.service
+  - src: ./packaging/snmpeye.toml
+    dst: /etc/snmpeye/snmpeye.toml
+    type: config
+  - src: ./deploy/env.example
+    dst: /etc/snmpeye/env
+    type: config
+    file_info:
+      mode: 0640
+  - src: ./README.md
+    dst: /usr/share/doc/snmpeye/README.md
+  - src: ./LICENSE
+    dst: /usr/share/doc/snmpeye/LICENSE

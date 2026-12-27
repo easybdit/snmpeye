@@ -1,0 +1,14 @@
+Package: snmpeye
+Version: @VERSION@
+Section: net
+Priority: optional
+Architecture: all
+Depends: python3 (>= 3.11), snmp, adduser
+Maintainer: SNMPeye contributors <https://github.com/easybdit/snmpeye>
+Homepage: https://github.com/easybdit/snmpeye
+Description: SNMP polling and push agents, exported to Prometheus
+ SNMPeye polls network devices over SNMP (v2c and v3) and receives
+ metrics from small agents on Linux hosts. Values are served in
+ Prometheus format and through a JSON API. A separate static web UI
+ is included in /usr/share/snmpeye/ui. Alerts can be sent by webhook,
+ Slack, Telegram or email.

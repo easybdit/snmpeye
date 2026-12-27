@@ -33,13 +33,13 @@ Both feed one `/metrics` endpoint in Prometheus format, so Prometheus and Grafan
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Repo, LICENSE (GPL-3.0), README, CHANGELOG, plan | this step |
-| 1 | SNMP wrapper, TOML config, background collector, `/metrics`, CLI `check` and `serve` | in progress |
-| 2 | Push agent (`agent` command) and `/api/ingest` with token auth | in progress |
-| 3 | Tests (unit tests with a fake `snmpget`/`snmpwalk`), GitHub Actions CI | in progress |
-| 4 | Threshold alerts with webhook (Telegram, email relay later) | planned |
-| 5 | Small web dashboard (device list, status, last values) | planned |
-| 6 | Dockerfile, `docker-compose` with Prometheus and Grafana, sample dashboard | planned |
-| 7 | `.deb` and `.rpm` through nfpm, systemd units, install script | planned |
+| 1 | SNMP wrapper, TOML config, background collector, `/metrics`, CLI `check` and `serve` | done |
+| 2 | Push agent (`agent` command) and `/api/ingest` with token auth | done |
+| 3 | Tests (fake `snmpget`/`snmpwalk`), GitHub Actions CI | done |
+| 4 | Threshold alerts: webhook, Slack, Telegram, email | done |
+| 5 | Web UI: English and Bangla, time zones, alerts panel | done |
+| 6 | Docker image, `docker-compose` with Prometheus and Grafana | done (not built here: no Docker) |
+| 7 | `.deb` package (built and tested); `.rpm` config (not built here) | done (rpm pending) |
 
 ## 5. Risks and limits (v0.1)
 

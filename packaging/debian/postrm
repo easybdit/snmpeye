@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+if [ "$1" = "purge" ]; then
+    rm -f /etc/snmpeye/env
+    rmdir /etc/snmpeye 2>/dev/null || true
+    if getent passwd snmpeye >/dev/null; then deluser --system snmpeye >/dev/null 2>&1 || true; fi
+fi
+if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
+exit 0

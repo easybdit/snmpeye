@@ -1,0 +1,20 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+    if ! getent passwd snmpeye >/dev/null; then
+        adduser --system --group --home /usr/lib/snmpeye --no-create-home \
+            --shell /usr/sbin/nologin snmpeye >/dev/null
+    fi
+    chown root:snmpeye /etc/snmpeye/env
+    chmod 0640 /etc/snmpeye/env
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload || true
+    fi
+    cat <<MSG
+SNMPeye installed. Next steps:
+  1. Put a token in /etc/snmpeye/env (openssl rand -hex 32) and the SNMP communities.
+  2. sudo systemctl enable --now snmpeye
+  3. Optional: sudo systemctl enable --now snmpeye-agent (needs the agent token).
+MSG
+fi
+exit 0

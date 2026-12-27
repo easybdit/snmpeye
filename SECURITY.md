@@ -1,0 +1,15 @@
+# Security policy
+
+## Reporting a vulnerability
+Please do not open a public issue for a security problem. Report it privately
+through GitHub: the "Security" tab of this repository, then "Report a vulnerability".
+
+We aim to reply within 7 days and to publish a fix with a changelog entry.
+
+## Supported versions
+Only the latest released version receives security fixes.
+
+## Notes for operators
+- Keep SNMP communities and agent tokens in environment variables or a secrets store, not in the config file.
+- Run SNMPeye behind HTTPS and an authentication layer. The API itself has no login.
+- Use SNMP v3 with authentication and privacy where the device supports it.
