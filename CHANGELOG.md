@@ -4,6 +4,15 @@ All notable changes are listed here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Security
+- Production nginx: HTTPS only with HTTP redirect, TLS 1.2 and 1.3, HSTS, CSP, `X-Frame-Options: DENY`, `nosniff`, strict referrer, COOP/CORP, `server_tokens off`.
+- Login (bcrypt basic auth) for the whole site and `/metrics`. Agents keep their own token on `/api/ingest`.
+- Per-IP rate limits for the site and for agent pushes. Hidden files are never served.
+- Bootstrap step: the login is never sent over plain HTTP. The certificate is requested before HTTPS is enabled.
+- API and metrics responses use `Cache-Control: no-store`; all responses carry basic security headers.
+- fail2ban filter and jail for failed logins (regex tested with fail2ban-regex).
+- Production checklist in `deploy/README.md`.
+
 ## [0.1.0] - 2026-12-27
 
 ### Added
