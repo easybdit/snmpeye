@@ -154,3 +154,65 @@ Read the targets and fail if any is down:
       | python3 -c 'import sys,json; t=json.load(sys.stdin); sys.exit(1 if any(not x["up"] for x in t) else 0)'
 
 Pass the site login with `-u` when the production login is on.
+
+---
+
+## Setup, sign-in and recovery
+
+The web UI uses these. Scripts normally do not need them.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/setup` | `{"needs_setup": bool, "database": bool, "signed_in": bool}` |
+| POST | `/api/v1/setup` | First run only: `{"password", "confirm"}`. Returns the recovery code once. Sets the session cookie. |
+| POST | `/api/v1/login` | `{"password"}`. Sets the session cookie (HttpOnly, SameSite=Strict, 12 h). Five failures in five minutes block the address for five minutes. |
+| POST | `/api/v1/logout` | Ends the session. |
+| POST | `/api/v1/recover` | `{"code", "password", "confirm"}`. Resets the password with the recovery code. Ends every session and returns a new recovery code. |
+
+Passwords need at least 12 characters. A password change ends all earlier sessions.
+
+Writes made by a browser session must send `X-Requested-With: snmpeye`. Scripts can use `Authorization: Bearer <SNMPEYE_ADMIN_TOKEN>` instead.
+
+## Devices (write endpoints need admin access)
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/v1/devices` | Add a device. Body: `name`, `host`, `community`, `profile` (built-in or template name), `port`, `version` (`1` or `2c`), `timeout`, `retries`, `enabled`. |
+| PUT | `/api/v1/devices/<name>` | Change fields. Leave `community` out to keep the current one. |
+| DELETE | `/api/v1/devices/<name>` | Delete. Returns 204. |
+| POST | `/api/v1/devices/<name>/test` | Poll now. Returns `up`, `error`, `samples` and the first values. |
+
+The community is never returned. A `GET` shows `"community": "set"` instead.
+
+## Host agents (created in the UI or API)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/registered-agents` | Names and creation times. No tokens. |
+| POST | `/api/v1/registered-agents` | Body `{"name"}`. Returns `{"name", "token"}`. **The token is shown only once.** |
+| DELETE | `/api/v1/registered-agents/<name>` | Removes the agent. Its token stops working at once. |
+
+Agents from the config file keep working as before.
+
+## Metric templates (saved metric sets)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/templates` | Saved templates with their metrics. |
+| POST | `/api/v1/templates` | Body `{"name", "description", "metrics": [...]}`. Metric fields are the same as `[[target.metric]]`. |
+| DELETE | `/api/v1/templates/<name>` | Refused (422) while a device uses the template. |
+
+A device uses a template by setting `profile` to the template name.
+
+## Error responses
+
+Errors are JSON: `{"error": "message"}`.
+
+| Status | Meaning |
+|---|---|
+| 401 | Not signed in, or a wrong token. `code` is `login_required` when a sign-in would help. |
+| 403 | Changes are not allowed yet, or the `X-Requested-With` header is missing. `setup_required` means run the wizard first. |
+| 404 | Not found. |
+| 409 | For example, setup already done. |
+| 422 | The input is invalid. The message names the field. |
+| 429 | Too many failed sign-ins. Wait five minutes. |

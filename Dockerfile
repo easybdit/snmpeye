@@ -9,6 +9,8 @@ RUN useradd --system --uid 10001 --home /app --shell /usr/sbin/nologin snmpeye
 
 WORKDIR /app
 COPY snmpeye/ /app/snmpeye/
+# The web UI is served from /app/ui (the server finds it next to the package).
+COPY ui/ /app/ui/
 ENV PYTHONPATH=/app \
     PYTHONUNBUFFERED=1
 
