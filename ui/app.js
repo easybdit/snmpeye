@@ -13,7 +13,7 @@
   const RANGE_KEYS = { "1h": "range.1h", "6h": "range.6h", "24h": "range.24h" };
   const COUNTER_HINT = /octets|errors|packets|discards/;
 
-  const state = { targets: [], agents: [], alerts: { active: [], history: [] }, status: null, range: "1h", search: "", onlyDown: false };
+  const state = { targets: [], agents: [], alerts: { active: [], history: [] }, status: null, setup: null, signedIn: false, range: "1h", search: "", onlyDown: false };
   let lastRoute = "";
 
   function esc(text) {
@@ -231,14 +231,13 @@
   // ------------------------------------------------------------ devices (add, edit, test, delete)
 
   const PROFILE_NAMES = ["standard-router", "linux-snmpd"];
-  const ADMIN_KEY = "snmpeye.adminToken";
-
-  function adminToken() { return sessionStorage.getItem(ADMIN_KEY) || ""; }
+  
+  function isSignedIn() { return !!state.signedIn; }
 
   async function callApi(method, path, body) {
     const headers = { Accept: "application/json" };
     if (body !== undefined) headers["Content-Type"] = "application/json";
-    if (method !== "GET") headers.Authorization = "Bearer " + adminToken();
+    if (method !== "GET") headers["X-Requested-With"] = "snmpeye"; // with the session cookie this proves a same-site request
     const res = await fetch(cfg.apiBase + path, {
       method, headers, cache: "no-store", body: body !== undefined ? JSON.stringify(body) : undefined,
     });
@@ -293,10 +292,15 @@
   }
 
   function adminBar() {
-    const has = !!adminToken();
-    return '<div class="admin-bar"><span>' + esc(t(has ? "admin.unlocked" : "admin.locked")) + "</span>" +
-      '<button type="button" id="btn-admin" class="ghost">' + esc(t(has ? "admin.change" : "admin.unlock")) + "</button>" +
-      (has ? '<button type="button" id="btn-lock" class="ghost">' + esc(t("admin.lock")) + "</button>" : "") + "</div>";
+    if (isSignedIn()) {
+      return '<div class="admin-bar"><span class="badge ok">' + esc(t("login.signedIn")) + '</span>' +
+        '<button type="button" id="btn-logout" class="ghost">' + esc(t("login.signOut")) + "</button></div>";
+    }
+    return '<form id="login-form" class="admin-bar login-bar" autocomplete="current-password">' +
+      '<span>' + esc(t("login.needed")) + '</span>' +
+      '<input name="password" type="password" required autocomplete="current-password" aria-label="' + esc(t("login.password")) + '" placeholder="' + esc(t("login.password")) + '">' +
+      '<button type="submit" class="primary">' + esc(t("login.submit")) + "</button>" +
+      '<span id="login-msg" class="card-error" hidden></span></form>';
   }
 
   async function renderDevices(name, creating) {
@@ -323,18 +327,31 @@
   }
 
   function bindDevicePage(current) {
-    const btnAdmin = $("btn-admin");
-    if (btnAdmin) btnAdmin.addEventListener("click", () => {
-      const token = window.prompt(t("admin.prompt"));
-      if (token) { sessionStorage.setItem(ADMIN_KEY, token); route(true); }
+    const loginForm = $("login-form");
+    if (loginForm) loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = $("login-msg");
+      try {
+        await callApi("POST", "/api/v1/login", { password: loginForm.elements.password.value });
+        state.signedIn = true;
+        route(true);
+      } catch (err) {
+        msg.hidden = false;
+        msg.textContent = err.status === 429 ? t("login.blocked") : t("login.wrong");
+        loginForm.elements.password.value = "";
+      }
     });
-    const btnLock = $("btn-lock");
-    if (btnLock) btnLock.addEventListener("click", () => { sessionStorage.removeItem(ADMIN_KEY); route(true); });
+    const logout = $("btn-logout");
+    if (logout) logout.addEventListener("click", async () => {
+      await callApi("POST", "/api/v1/logout").catch(() => null);
+      state.signedIn = false;
+      route(true);
+    });
 
     const form = $("device-form");
     if (form) form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!adminToken()) return flash("bad", t("admin.needToken"));
+      if (!isSignedIn()) return flash("bad", t("admin.needToken"));
       const body = {
         name: fieldValue(form, "name"), host: fieldValue(form, "host"),
         port: Number(fieldValue(form, "port")), profile: fieldValue(form, "profile"),
@@ -355,7 +372,7 @@
 
     const btnTest = $("btn-test");
     if (btnTest && current) btnTest.addEventListener("click", async () => {
-      if (!adminToken()) return flash("bad", t("admin.needToken"));
+      if (!isSignedIn()) return flash("bad", t("admin.needToken"));
       btnTest.disabled = true;
       try {
         const r = await callApi("POST", "/api/v1/devices/" + encodeURIComponent(current.name) + "/test");
@@ -369,7 +386,7 @@
 
     const btnDelete = $("btn-delete");
     if (btnDelete && current) btnDelete.addEventListener("click", async () => {
-      if (!adminToken()) return flash("bad", t("admin.needToken"));
+      if (!isSignedIn()) return flash("bad", t("admin.needToken"));
       if (!window.confirm(t("confirm.delete", { name: current.name }))) return;
       try {
         await callApi("DELETE", "/api/v1/devices/" + encodeURIComponent(current.name));
@@ -377,6 +394,62 @@
         location.hash = "#/devices";
       } catch (err) {
         flash("bad", errorText(err));
+      }
+    });
+  }
+
+  // ------------------------------------------------------------ first-run setup wizard
+
+  function renderWizard(step) {
+    const st = state.status || {};
+    const dbCheck = (st.checks || []).find((c) => c.id === "database");
+    const dbOk = dbCheck && dbCheck.ok === true;
+    const steps = ["wizard.step.welcome", "wizard.step.password", "wizard.step.done"];
+    const current = step || (dbOk ? 1 : 0);
+    const bar = steps.map((k, i) => '<li class="' + (i < current ? "done" : i === current ? "current" : "") + '">' +
+      esc(t(k)) + "</li>").join("");
+    let body;
+    if (!dbOk) {
+      body = '<h3>' + esc(t("wizard.dbMissing.title")) + '</h3><p class="muted">' + esc(t("wizard.dbMissing.text")) + "</p>" +
+        '<pre class="code">[server]\ndatabase = "/var/lib/snmpeye/snmpeye.db"</pre>' +
+        '<button type="button" class="primary" id="wiz-retry">' + esc(t("wizard.retry")) + "</button>";
+    } else if (current === 0) {
+      body = '<h3>' + esc(t("wizard.welcome.title")) + '</h3><p class="muted">' + esc(t("wizard.welcome.text")) + "</p>" +
+        '<button type="button" class="primary" id="wiz-next">' + esc(t("wizard.start")) + "</button>";
+    } else if (current === 1) {
+      body = '<h3>' + esc(t("wizard.password.title")) + '</h3><p class="muted">' + esc(t("wizard.password.text")) + "</p>" +
+        '<form id="wiz-form" class="form-grid" autocomplete="new-password">' +
+        '<label><span>' + esc(t("wizard.password.label")) + '</span><input name="password" type="password" minlength="12" required autocomplete="new-password"></label>' +
+        '<label><span>' + esc(t("wizard.password.confirm")) + '</span><input name="confirm" type="password" minlength="12" required autocomplete="new-password"></label>' +
+        '<div class="form-actions"><button type="submit" class="primary">' + esc(t("wizard.password.create")) + '</button>' +
+        '<span id="wiz-msg" class="card-error" hidden></span></div></form>';
+    } else {
+      body = '<h3>' + esc(t("wizard.done.title")) + '</h3><p class="muted">' + esc(t("wizard.done.text")) + "</p>" +
+        '<div class="form-actions"><a class="btn-primary" href="#/devices/new">' + esc(t("wizard.done.addDevice")) + '</a>' +
+        '<a class="ghost-link" href="#/">' + esc(t("wizard.done.overview")) + "</a></div>";
+    }
+    setView('<section class="card wizard"><ol class="steps">' + bar + "</ol>" + body + "</section>");
+
+    const next = $("wiz-next");
+    if (next) next.addEventListener("click", () => renderWizard(1));
+    const retry = $("wiz-retry");
+    if (retry) retry.addEventListener("click", () => refresh());
+    const form = $("wiz-form");
+    if (form) form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const password = form.elements.password.value;
+      const confirm = form.elements.confirm.value;
+      const msg = $("wiz-msg");
+      if (password.length < 12) { msg.hidden = false; msg.textContent = t("wizard.password.short"); return; }
+      if (password !== confirm) { msg.hidden = false; msg.textContent = t("wizard.password.mismatch"); return; }
+      try {
+        await callApi("POST", "/api/v1/setup", { password, confirm });
+        state.signedIn = true;
+        state.setup = { needs_setup: false, signed_in: true };
+        renderWizard(2);
+      } catch (err) {
+        msg.hidden = false;
+        msg.textContent = err.message;
       }
     });
   }
@@ -394,6 +467,7 @@
   }
 
   async function route(force) {
+    if (state.setup && state.setup.needs_setup) return renderWizard();
     const r = currentRoute();
     const key = r.kind + ":" + (r.name || "") + ":" + state.range;
     if (!force && key === lastRoute && r.kind === "overview") return renderOverview();
@@ -406,12 +480,15 @@
 
   async function refresh() {
     try {
-      const [targets, agents, alerts, status] = await Promise.all([
+      const [targets, agents, alerts, status, setup] = await Promise.all([
         getJson("/api/v1/targets"),
         getJson("/api/v1/agents"),
         getJson("/api/v1/alerts").catch(() => ({ active: [], history: [] })),
         getJson("/api/v1/status").catch(() => null),
+        getJson("/api/v1/setup").catch(() => ({ needs_setup: false, signed_in: false })),
       ]);
+      state.setup = setup;
+      state.signedIn = !!setup.signed_in;
       state.targets = targets;
       state.agents = agents;
       state.alerts = alerts;

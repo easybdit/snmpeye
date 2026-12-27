@@ -20,6 +20,8 @@ from .collector import Collector, Sample, poll_target
 from .config import Config
 from .exporter import render
 from .history import History
+from . import auth as authmod
+from http.cookies import SimpleCookie
 from .store import DeviceStore, StoreError, device_to_target
 
 log = logging.getLogger("snmpeye.server")
@@ -114,7 +116,11 @@ def find_ui_dir(configured: str = "") -> Path | None:
 
 def make_handler(collector: Collector, store: AgentStore, stale_after: float, alerts=None,
                  history: History | None = None, ui_dir: Path | None = None,
-                 devices: DeviceStore | None = None, admin_token: str = ""):
+                 devices: DeviceStore | None = None, admin_token: str = "",
+                 sessions: authmod.Sessions | None = None, limiter: authmod.LoginLimiter | None = None):
+    sessions = sessions or authmod.Sessions()
+    limiter = limiter or authmod.LoginLimiter()
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "snmpeye"
 
@@ -170,15 +176,96 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
 
         # ------------------------------------------------------------ devices
 
+        def _session_id(self) -> str:
+            raw = self.headers.get("Cookie", "")
+            if not raw:
+                return ""
+            jar = SimpleCookie()
+            try:
+                jar.load(raw)
+            except Exception:
+                return ""
+            morsel = jar.get("snmpeye_session")
+            return morsel.value if morsel else ""
+
+        def _needs_setup(self) -> bool:
+            return devices is not None and devices.get_setting("admin_password_hash") is None and not admin_token
+
         def _admin_error(self) -> tuple[int, dict] | None:
-            """None when the request may change devices; otherwise (status, body)."""
-            if not admin_token:
-                return 403, {"error": "changes are disabled: set the admin token (SNMPEYE_ADMIN_TOKEN) on the server"}
-            auth = self.headers.get("Authorization", "")
-            token = auth[7:] if auth.startswith("Bearer ") else ""
-            if not token or not hmac.compare_digest(token.encode(), admin_token.encode()):
-                return 401, {"error": "admin token required"}
-            return None
+            """None when the request may change devices; otherwise (status, body).
+
+            Allowed with either the admin token (scripts) or a signed-in browser session
+            (the UI). A session request must also send the X-Requested-With header, which a
+            cross-site page cannot add without a preflight; the cookie is SameSite=Strict.
+            """
+            auth_header = self.headers.get("Authorization", "")
+            token = auth_header[7:] if auth_header.startswith("Bearer ") else ""
+            if admin_token and token and hmac.compare_digest(token.encode(), admin_token.encode()):
+                return None
+            if sessions.valid(self._session_id()):
+                if self.headers.get("X-Requested-With", "") != "snmpeye":
+                    return 403, {"error": "missing X-Requested-With header"}
+                return None
+            if self._needs_setup():
+                return 403, {"error": "setup required: open the page and run the setup wizard", "code": "setup_required"}
+            return 401, {"error": "sign in as admin to change devices", "code": "login_required"}
+
+        def _cookie_header(self, value: str, max_age: int) -> str:
+            secure = "; Secure" if self.headers.get("X-Forwarded-Proto", "") == "https" else ""
+            return f"snmpeye_session={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
+
+        def _auth_route(self, method: str, path: str) -> None:
+            address = self.client_address[0]
+            if method == "GET" and path == "/api/v1/setup":
+                return self._json(200, {"needs_setup": self._needs_setup(), "database": devices is not None,
+                                        "signed_in": sessions.valid(self._session_id())})
+            if method == "POST" and path == "/api/v1/setup":
+                if not self._needs_setup():
+                    return self._json(409, {"error": "setup is already done"})
+                try:
+                    body = self._read_json()
+                except StoreError as exc:
+                    return self._json(422, {"error": str(exc)})
+                password = str(body.get("password", "")) if isinstance(body, dict) else ""
+                confirm = str(body.get("confirm", "")) if isinstance(body, dict) else ""
+                problem = authmod.check_new_password(password, confirm)
+                if problem:
+                    return self._json(422, {"error": problem})
+                if not devices.set_setting_if_absent("admin_password_hash", authmod.hash_password(password)):
+                    return self._json(409, {"error": "setup is already done"})
+                sid = sessions.create()
+                return self._json_cookie(201, {"ok": True}, self._cookie_header(sid, authmod.SESSION_SECONDS))
+            if method == "POST" and path == "/api/v1/login":
+                if limiter.blocked(address):
+                    return self._json(429, {"error": "too many failed attempts; wait 5 minutes"})
+                stored = devices.get_setting("admin_password_hash") if devices is not None else None
+                try:
+                    body = self._read_json()
+                except StoreError as exc:
+                    return self._json(422, {"error": str(exc)})
+                password = str(body.get("password", "")) if isinstance(body, dict) else ""
+                if not stored or not authmod.verify_password(password, stored):
+                    limiter.failed(address)
+                    return self._json(401, {"error": "wrong password"})
+                limiter.succeeded(address)
+                sid = sessions.create()
+                return self._json_cookie(200, {"ok": True}, self._cookie_header(sid, authmod.SESSION_SECONDS))
+            if method == "POST" and path == "/api/v1/logout":
+                sessions.revoke(self._session_id())
+                return self._json_cookie(200, {"ok": True}, self._cookie_header("", 0))
+            return self._json(404, {"error": "not found"})
+
+        def _json_cookie(self, code: int, obj: object, cookie: str) -> None:
+            data = json.dumps(obj).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Set-Cookie", cookie)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.end_headers()
+            self.wfile.write(data)
 
         def _read_json(self) -> object:
             try:
@@ -220,6 +307,7 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 "targets_up": up,
                 "last_poll": max(polled) if polled else 0,
                 "ui": ui_dir is not None,
+                "needs_setup": self._needs_setup(),
                 "history": history.stats() if history is not None else None,
                 "checks": checks,
             }
@@ -309,6 +397,8 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 self._json(200, history.series() if history is not None else [])
             elif path == "/api/v1/status":
                 self._json(200, self._status())
+            elif path in ("/api/v1/setup",):
+                self._auth_route("GET", path)
             elif path.startswith("/api/v1/devices"):
                 self._device_route("GET", path)
             elif path.startswith("/api/"):
@@ -320,6 +410,8 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
 
         def do_POST(self):  # noqa: N802
             path = urlsplit(self.path).path
+            if path in ("/api/v1/setup", "/api/v1/login", "/api/v1/logout"):
+                return self._auth_route("POST", path)
             if path.startswith("/api/v1/devices"):
                 return self._device_route("POST", path)
             if self.path != "/api/ingest":

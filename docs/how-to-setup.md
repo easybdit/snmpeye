@@ -38,14 +38,13 @@ Open `snmpeye.toml` in an editor. Add these two lines under `[server]`. They tur
 
 Delete the example `[[target]]` blocks if you do not have those devices yet. Keep the `[[agent]]` block if you plan to use Step 6.
 
-### Step 3. Create the admin token
+### Step 3. Start the server, then run the setup wizard
 
-The admin token is the password for changes (adding or editing devices). Make one, keep it, and do not share it in chat.
+Start the server (Step 4 below) and open the page. The **setup wizard** appears the first time:
 
-    export SNMPEYE_ADMIN_TOKEN="$(openssl rand -hex 24)"
-    echo "$SNMPEYE_ADMIN_TOKEN"
-
-Write the token down somewhere safe. The variable lasts only for this terminal. Start the server from the same terminal (Step 4).
+1. **Check:** the database must be green. If not, follow the line the wizard shows.
+2. **Admin password:** type a password of at least 12 characters, twice. You type it yourself, in the browser. It is stored only as a hash. Write it down in a password manager.
+3. **Done:** you are signed in. Next, add your first device.
 
 ### Step 4. Start the server
 
@@ -67,7 +66,7 @@ Grey is normal at this point. Red means something needs fixing (see [Troubleshoo
 ### Step 5. Add your first device
 
 1. In the page, click **Devices** in the top bar.
-2. Click **Unlock** (or **Enter admin token**). Paste the token from Step 3. The browser keeps it only for this tab.
+2. Type your admin password in the box at the top and click **Sign in**. You stay signed in for 12 hours.
 3. Click **Add device** and fill in:
    - **Name:** a short name, for example `office-router`. Letters, digits, `.`, `_` and `-` only.
    - **Host or IP:** the device address, for example `192.0.2.1`.

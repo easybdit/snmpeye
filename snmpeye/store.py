@@ -45,6 +45,13 @@ CREATE TABLE IF NOT EXISTS devices (
 );
 """
 
+SETTINGS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"""
+
 FIELDS = ("host", "version", "port", "community", "profile", "metrics", "timeout", "retries", "enabled")
 
 
@@ -170,12 +177,32 @@ class DeviceStore:
         self._db = sqlite3.connect(path, check_same_thread=False, timeout=10)
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
-        self._db.executescript(SCHEMA)
+        self._db.executescript(SCHEMA + SETTINGS_SCHEMA)
         self._db.commit()
 
     def close(self) -> None:
         with self._lock:
             self._db.close()
+
+    # ------------------------------------------------------------ settings
+
+    def get_setting(self, key: str) -> str | None:
+        with self._lock:
+            row = self._db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else None
+
+    def set_setting(self, key: str, value: str) -> None:
+        with self._lock:
+            self._db.execute("INSERT INTO settings (key, value) VALUES (?, ?)"
+                             " ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+            self._db.commit()
+
+    def set_setting_if_absent(self, key: str, value: str) -> bool:
+        """Store a value only when the key is not set yet. Returns True when it was stored."""
+        with self._lock:
+            cur = self._db.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (key, value))
+            self._db.commit()
+        return cur.rowcount == 1
 
     # ------------------------------------------------------------ queries
 

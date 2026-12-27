@@ -5,6 +5,8 @@ All notable changes are listed here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- First-run setup wizard in the UI: check the database, create the admin password in the browser (stored only as a PBKDF2-SHA256 hash), then add the first device.
+- Admin sign-in with a session cookie (HttpOnly, SameSite=Strict, 12 h). Changes need the session and the `X-Requested-With` header, or the admin token for scripts. Failed sign-ins are rate limited (5 per 5 minutes per address).
 - Device database (SQLite, standard library). Devices added in the UI or API are stored in `[server] database`, and polled with the config-file devices. Stored with mode 0600.
 - Device API: `GET/POST /api/v1/devices`, `GET/PUT/DELETE /api/v1/devices/<name>`, `POST /api/v1/devices/<name>/test`. Changes need the admin token (`SNMPEYE_ADMIN_TOKEN`). The community is never returned.
 - Devices page in the UI: add, edit, enable or disable, test, delete.
