@@ -1,4 +1,4 @@
-"""HTTP server: /metrics (Prometheus), /healthz, and /api/ingest (agent push)."""
+"""HTTP server: web UI, /metrics (Prometheus), /healthz, JSON API and agent push."""
 
 from __future__ import annotations
 
@@ -6,26 +6,34 @@ import hmac
 import json
 import logging
 import math
+import mimetypes
+import os
 import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
+from . import __version__
 from .collector import Collector, Sample
 from .config import Config
 from .exporter import render
+from .history import History
 
 log = logging.getLogger("snmpeye.server")
 
 MAX_BODY = 64 * 1024
+MAX_SINCE = 7 * 24 * 3600
 METRIC_NAME_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")
 
 
 class AgentStore:
-    """Latest push from each agent, kept in memory (SQLite persistence is planned)."""
+    """Latest push from each agent. Every value is also written to the history."""
 
-    def __init__(self, tokens: dict[str, str]):
+    def __init__(self, tokens: dict[str, str], history: History | None = None):
         self._tokens = tokens  # host name -> token
+        self._history = history
         self._lock = threading.Lock()
         self._data: dict[str, tuple[float, dict[str, float]]] = {}
 
@@ -38,8 +46,12 @@ class AgentStore:
         return found
 
     def update(self, host: str, metrics: dict[str, float]) -> None:
+        now = time.time()
         with self._lock:
-            self._data[host] = (time.time(), metrics)
+            self._data[host] = (now, metrics)
+        if self._history is not None:
+            for name, value in metrics.items():
+                self._history.record(f"host_{name}", {"host": host}, now, value)
 
     def hosts(self, stale_after: float) -> list[dict]:
         now = time.time()
@@ -86,15 +98,30 @@ def validate_payload(payload: object) -> dict[str, float]:
     return clean
 
 
-def make_handler(collector: Collector, store: AgentStore, stale_after: float, alerts=None):
+def find_ui_dir(configured: str = "") -> Path | None:
+    """Where the web UI lives: the configured folder, a source checkout, or the Debian install."""
+    candidates = []
+    if configured:
+        candidates.append(Path(configured))
+    here = Path(__file__).resolve().parent
+    candidates += [here.parent / "ui", Path("/usr/share/snmpeye/ui")]
+    for candidate in candidates:
+        if (candidate / "index.html").is_file():
+            return candidate.resolve()
+    return None
+
+
+def make_handler(collector: Collector, store: AgentStore, stale_after: float, alerts=None,
+                 history: History | None = None, ui_dir: Path | None = None):
     class Handler(BaseHTTPRequestHandler):
         server_version = "snmpeye"
 
         def log_message(self, fmt, *args):  # quieter than the default
             log.debug("%s - %s", self.address_string(), fmt % args)
 
-        def _send(self, code: int, body: str, ctype: str = "text/plain; charset=utf-8") -> None:
-            data = body.encode("utf-8")
+        def _send(self, code: int, body: bytes | str, ctype: str = "text/plain; charset=utf-8",
+                  no_store: bool = False) -> None:
+            data = body.encode("utf-8") if isinstance(body, str) else body
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
@@ -102,19 +129,53 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
-            if self.path.startswith(("/api/", "/metrics")):
+            if no_store:
                 self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(data)
 
+        def _json(self, code: int, obj: object) -> None:
+            self._send(code, json.dumps(obj), "application/json; charset=utf-8", no_store=True)
+
+        def _static(self, rel: str) -> None:
+            if ui_dir is None:
+                return self._send(404, "web UI is not installed\n")
+            target = (ui_dir / rel).resolve()
+            # Refuse anything that resolves outside the UI folder (for example "../").
+            if target != ui_dir and ui_dir not in target.parents:
+                return self._send(404, "not found\n")
+            if not target.is_file():
+                return self._send(404, "not found\n")
+            ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+            if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
+                ctype += "; charset=utf-8"
+            self._send(200, target.read_bytes(), ctype)
+
+        def _history(self, query: dict[str, list[str]]) -> None:
+            if history is None:
+                return self._json(200, {"metric": "", "series": []})
+            metric = (query.pop("metric", [""]) or [""])[0]
+            if not metric:
+                return self._json(400, {"error": "metric is required"})
+            try:
+                since_s = int((query.pop("since", ["3600"]) or ["3600"])[0])
+            except ValueError:
+                return self._json(400, {"error": "since must be a number of seconds"})
+            since_s = max(60, min(since_s, MAX_SINCE))
+            filters = {k: v[0] for k, v in query.items() if v}
+            series = history.query(metric, filters, since=time.time() - since_s)
+            self._json(200, {"metric": metric, "since": since_s, "series": series})
+
         def do_GET(self):  # noqa: N802
-            if self.path == "/metrics":
+            parts = urlsplit(self.path)
+            path, query = parts.path, parse_qs(parts.query, keep_blank_values=True)
+            if path == "/metrics":
                 body = render(collector.snapshot(), store.samples(stale_after))
-                self._send(200, body, "text/plain; version=0.0.4; charset=utf-8")
-            elif self.path == "/healthz":
+                self._send(200, body, "text/plain; version=0.0.4; charset=utf-8", no_store=True)
+            elif path == "/healthz":
                 self._send(200, "ok\n")
-            elif self.path == "/api/v1/targets":
-                self._send_json(200, [
+            elif path == "/api/v1/targets":
+                self._json(200, [
                     {
                         "name": r.name,
                         "up": r.up,
@@ -127,18 +188,30 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                     }
                     for r in collector.snapshot()
                 ])
-            elif self.path == "/api/v1/agents":
-                self._send_json(200, store.hosts(stale_after))
-            elif self.path == "/api/v1/alerts":
+            elif path == "/api/v1/agents":
+                self._json(200, store.hosts(stale_after))
+            elif path == "/api/v1/alerts":
                 if alerts is None:
-                    self._send_json(200, {"active": [], "history": []})
+                    self._json(200, {"active": [], "history": []})
                 else:
-                    self._send_json(200, {"active": alerts.active(), "history": alerts.history()})
+                    self._json(200, {"active": alerts.active(), "history": alerts.history()})
+            elif path == "/api/v1/history":
+                self._history(query)
+            elif path == "/api/v1/series":
+                self._json(200, history.series() if history is not None else [])
+            elif path == "/api/v1/status":
+                self._json(200, {
+                    "version": __version__,
+                    "targets": len(collector.snapshot()),
+                    "ui": ui_dir is not None,
+                    "history": history.stats() if history is not None else None,
+                })
+            elif path.startswith("/api/"):
+                self._json(404, {"error": "not found"})
+            elif path in ("/", "/index.html"):
+                self._static("index.html")
             else:
-                self._send(404, "not found\n")
-
-        def _send_json(self, code: int, obj: object) -> None:
-            self._send(code, json.dumps(obj), "application/json; charset=utf-8")
+                self._static(path.lstrip("/"))
 
         def do_POST(self):  # noqa: N802
             if self.path != "/api/ingest":
@@ -165,10 +238,12 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
     return Handler
 
 
-def build_server(config: Config, collector: Collector, alerts=None) -> ThreadingHTTPServer:
-    store = AgentStore(config.server.agent_tokens)
+def build_server(config: Config, collector: Collector, alerts=None,
+                 history: History | None = None) -> ThreadingHTTPServer:
+    store = AgentStore(config.server.agent_tokens, history)
     stale_after = max(300.0, config.server.interval * 5)
-    handler = make_handler(collector, store, stale_after, alerts)
+    ui_dir = find_ui_dir(config.server.ui_dir) if config.server.serve_ui else None
+    handler = make_handler(collector, store, stale_after, alerts, history, ui_dir)
     httpd = ThreadingHTTPServer((config.server.listen_host, config.server.listen_port), handler)
     httpd.daemon_threads = True
     httpd.store = store  # the alert loop reads agent values from here

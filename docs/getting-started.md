@@ -58,7 +58,9 @@ Serve the `ui/` folder with any web server, for example:
 
     cd ui && python3 -m http.server 8080
 
-Open http://localhost:8080. The page shows devices, hosts and alerts. It uses the same API you just tested.
+Open http://localhost:8080. The page shows devices, hosts and alerts. Click a device or host name to see its graphs and choose the time range (1 hour, 6 hours or 24 hours).
+
+The server also serves the UI itself, so with `python3 -m snmpeye serve` you can simply open **http://127.0.0.1:9810/**.
 
 ## 7. Add a host (optional)
 

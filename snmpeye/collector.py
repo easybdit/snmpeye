@@ -61,8 +61,9 @@ def poll_target(target: TargetSpec) -> TargetResult:
 class Collector:
     """Runs poll_target for every target on an interval in a daemon thread."""
 
-    def __init__(self, config: Config):
+    def __init__(self, config: Config, history=None):
         self._config = config
+        self._history = history
         self._lock = threading.Lock()
         self._results: dict[str, TargetResult] = {}
         self._stop = threading.Event()
@@ -82,6 +83,12 @@ class Collector:
         with self._lock:
             for result in results:
                 self._results[result.name] = result
+        if self._history is not None:
+            for result in results:
+                self._history.record("up", {"target": result.name}, result.checked_at, 1.0 if result.up else 0.0)
+                for s in result.samples:
+                    self._history.record(s.metric, {"target": result.name, **dict(s.labels)},
+                                         result.checked_at, s.value)
 
     def _loop(self) -> None:
         interval = self._config.server.interval

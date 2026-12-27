@@ -40,10 +40,13 @@ def cmd_serve(args: argparse.Namespace) -> int:
     from . import alerts as alert_mod
     from .server import build_server
 
+    from .history import History
+
     manager = alert_mod.build_manager(conf.alerts, conf.notifiers, os.environ.get)
-    collector = Collector(conf)
+    history = History(max_points=conf.server.history_points)
+    collector = Collector(conf, history)
     collector.start()
-    httpd = build_server(conf, collector, manager)
+    httpd = build_server(conf, collector, manager, history)
     stop = threading.Event()
 
     def alert_loop() -> None:

@@ -15,6 +15,9 @@ All responses are UTF-8. JSON responses use `Content-Type: application/json`, an
 | GET | `/api/v1/targets` | site login in production | SNMP devices and their last poll. |
 | GET | `/api/v1/agents` | site login in production | Hosts that pushed metrics. |
 | GET | `/api/v1/alerts` | site login in production | Active alerts and recent events. |
+| GET | `/api/v1/history` | site login in production | Recent values for graphs (`metric`, `since`, label filters). |
+| GET | `/api/v1/series` | site login in production | Every series the history holds. |
+| GET | `/api/v1/status` | site login in production | Version, target count and history statistics. |
 | POST | `/api/ingest` | agent token | Push host metrics from an agent. |
 
 Any other path returns `404 not found`.
@@ -89,6 +92,37 @@ Any other path returns `404 not found`.
     }
 
 `history` is newest first and keeps the last 200 events.
+
+## GET /api/v1/history
+
+Recent values for one metric. Any parameter other than `metric` and `since` is a label filter.
+
+    GET /api/v1/history?metric=if_in_octets&target=core-router&since=3600
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `metric` | required | Metric name, without the `snmpeye_` prefix. Agent values use `host_<name>`. |
+| `since` | `3600` | Seconds back from now. Clamped to 60 s .. 7 days. |
+| any other | | Label filter, for example `target=core-router` or `ifIndex=1`. |
+
+    {
+      "metric": "if_in_octets",
+      "since": 3600,
+      "series": [
+        {"labels": {"target": "core-router", "ifIndex": "1"}, "points": [[1798355000.0, 9876.0], [1798355060.0, 9950.0]]}
+      ]
+    }
+
+Each point is `[unix_time, value]`. History is kept in memory, `history_points` values per series (see [Configuration](configuration.md#server)). For longer periods use Prometheus.
+
+## GET /api/v1/series
+
+    [{"metric": "up", "labels": {"target": "core-router"}}, ...]
+
+## GET /api/v1/status
+
+    {"version": "0.1.0", "targets": 1, "ui": true,
+     "history": {"series": 12, "dropped_series": 0, "max_points": 360, "max_series": 20000}}
 
 ## POST /api/ingest
 

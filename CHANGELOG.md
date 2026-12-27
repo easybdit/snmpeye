@@ -5,6 +5,9 @@ All notable changes are listed here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Interactive web UI: overview with search and an "only down" filter, a page for each device and host with graphs and 1 h / 6 h / 24 h ranges, latest values, and a modern light and dark design. Charts are plain SVG, with no external libraries.
+- Built-in history (in memory) for graphs, with `/api/v1/history`, `/api/v1/series` and `/api/v1/status`. Configurable with `history_points`.
+- The server serves the UI itself (`serve_ui`), so local use needs only one command.
 - Device profiles `standard-router` and `linux-snmpd` (standard OIDs only) and `snmpeye profiles` command.
 
 ### Documentation

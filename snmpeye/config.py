@@ -38,6 +38,9 @@ class ServerSpec:
     listen_port: int = 9810
     interval: int = 60
     workers: int = 8
+    history_points: int = 360  # values kept per series (360 x 60 s = 6 hours by default)
+    serve_ui: bool = True
+    ui_dir: str = ""  # empty: find the UI automatically
     agent_tokens: dict[str, str] = field(default_factory=dict)  # host name -> token
 
 
@@ -132,6 +135,9 @@ def load(path: str) -> Config:
         listen_port=int(srv.get("listen_port", 9810)),
         interval=int(srv.get("interval", 60)),
         workers=int(srv.get("workers", 8)),
+        history_points=int(srv.get("history_points", 360)),
+        serve_ui=bool(srv.get("serve_ui", True)),
+        ui_dir=str(srv.get("ui_dir", "")),
         agent_tokens={
             str(a["name"]): _secret(a, "token", "token_env", f"agent {a.get('name')!r}")
             for a in data.get("agent", [])
