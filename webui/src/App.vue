@@ -58,8 +58,8 @@ const linkClass = (key) => (route.value.page === key
       <!-- sidebar (desktop) -->
       <aside class="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:flex-none lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white lg:px-4 lg:py-6 dark:lg:border-slate-800 dark:lg:bg-slate-900">
         <a href="#/" class="flex items-center gap-2.5 px-2 font-bold tracking-tight text-slate-900 dark:text-white">
-          <svg viewBox="0 0 32 32" class="h-8 w-8 text-brand" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor" opacity=".14" /><circle cx="16" cy="16" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6" /><circle cx="16" cy="16" r="2" fill="currentColor" /></svg>
-          <span class="text-lg">SNMPeye</span>
+          <svg viewBox="0 0 32 32" class="h-8 w-8 text-brand" aria-hidden="true"><path d="M16 2.5l11.8 6.8v13.4L16 29.5 4.2 22.7V9.3z" fill="currentColor" opacity=".16"/><path d="M16 2.5l11.8 6.8v13.4L16 29.5 4.2 22.7V9.3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>
+          <span class="text-lg tracking-wide">SNMPeye</span><span class="ml-auto h-2 w-2 animate-pulse rounded-full bg-brand" aria-hidden="true"></span>
         </a>
         <nav class="mt-8 space-y-1" aria-label="Main">
           <a v-for="l in links" :key="l.key" :href="l.href" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition" :class="linkClass(l.key)">
@@ -68,6 +68,7 @@ const linkClass = (key) => (route.value.page === key
           </a>
         </nav>
         <div class="mt-auto space-y-3 px-2 text-xs text-slate-500 dark:text-slate-400">
+          <svg viewBox="0 0 220 60" class="mt-2 w-full text-brand/50" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 30h40l8-8h30l8 8h40l8 8h60"/><path d="M52 22v-12h28"/><path d="M118 38v12h30"/></g><g fill="currentColor"><circle cx="4" cy="30" r="2"/><circle cx="52" cy="10" r="2"/><circle cx="148" cy="50" r="2"/><circle cx="216" cy="46" r="2.5"/></g></svg>
           <p>{{ t("status.updated", { time: updated || "-" }) }}</p>
           <p>{{ t("footer.timezone", { zone: tz }) }}</p>
           <label class="flex items-center justify-between gap-2">
