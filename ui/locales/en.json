@@ -168,5 +168,6 @@
   "tpl.none": "No templates yet.",
   "tpl.count": "Metrics",
   "tpl.badJson": "The metrics box must be a valid JSON list.",
-  "tpl.confirmDelete": "Delete template {name}?"
+  "tpl.confirmDelete": "Delete template {name}?",
+  "nav.overview": "Overview"
 }

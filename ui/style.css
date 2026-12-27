@@ -239,3 +239,17 @@ button:disabled { opacity: .55; cursor: wait; }
 
 .form-grid .wide { grid-column: 1 / -1; }
 .form-grid textarea { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; padding: .6rem .7rem; width: 100%; resize: vertical; }
+
+/* Top navigation */
+.topnav { display: flex; gap: .25rem; margin-left: 1rem; }
+.topnav a {
+  color: var(--muted); text-decoration: none; padding: .4rem .75rem; border-radius: 8px; font-size: .92rem; font-weight: 500;
+}
+.topnav a:hover { color: var(--text); background: var(--surface-2); }
+.topnav a.active { color: var(--brand); background: var(--brand-soft); font-weight: 600; }
+@media (max-width: 640px) {
+  .topnav { margin-left: 0; width: 100%; order: 3; }
+  .topnav a { flex: 1; text-align: center; }
+  /* on small screens hide the less important columns of the agents table */
+  #view table th:nth-child(n+5), #view table td:nth-child(n+5) { display: none; }
+}

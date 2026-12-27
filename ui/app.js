@@ -60,6 +60,10 @@
 
   function setView(html) {
     $("view").innerHTML = html;
+    // highlight the current section in the top bar
+    const r = currentRoute();
+    const active = r.kind === "devices" ? "devices" : r.kind === "overview" ? "overview" : "";
+    document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === active));
   }
 
   // ------------------------------------------------------------ overview

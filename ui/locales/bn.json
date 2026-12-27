@@ -168,5 +168,6 @@
   "tpl.none": "এখনো কোনো টেমপ্লেট নেই।",
   "tpl.count": "মেট্রিক সংখ্যা",
   "tpl.badJson": "মেট্রিক বাক্সে সঠিক JSON তালিকা দিন।",
-  "tpl.confirmDelete": "টেমপ্লেট {name} মুছবেন?"
+  "tpl.confirmDelete": "টেমপ্লেট {name} মুছবেন?",
+  "nav.overview": "ওভারভিউ"
 }
