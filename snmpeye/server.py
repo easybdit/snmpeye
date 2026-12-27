@@ -24,6 +24,8 @@ from . import auth as authmod
 from http.cookies import SimpleCookie
 from .store import DeviceStore, StoreError, device_to_target
 from .discovery import DiscoveryBusy, DiscoveryError, DiscoveryManager
+from .inventory import build_inventory, inventory_summary
+from .reports import csv_filename, inventory_csv
 
 log = logging.getLogger("snmpeye.server")
 
@@ -522,6 +524,24 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                     self._json(200, {"active": alerts.active(), "history": alerts.history()})
             elif path == "/api/v1/history":
                 self._history(query)
+            elif path == "/api/v1/inventory":
+                if devices is None:
+                    return self._json(200, {"summary": inventory_summary([]), "devices": []})
+                rows = build_inventory(devices.list(), collector.snapshot(), history, time.time())
+                self._json(200, {"summary": inventory_summary(rows), "devices": rows})
+            elif path == "/api/v1/reports/devices.csv":
+                if devices is None:
+                    return self._send(404, "the device database is not configured\n")
+                rows = build_inventory(devices.list(), collector.snapshot(), history, time.time())
+                data = inventory_csv(rows).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", f'attachment; filename="{csv_filename(time.time())}"')
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(data)
             elif path == "/api/v1/availability":
                 if history is None:
                     return self._json(200, {"percent": None, "samples": 0})

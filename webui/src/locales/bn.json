@@ -187,5 +187,11 @@
   "login.signedInShort": "অ্যাডমিন",
   "login.signInShort": "সাইন ইন",
   "sla.title": "উপলব্ধতা (uptime)",
-  "sla.window": "এই সময়সীমায় {n}টি নমুনা"
+  "sla.window": "এই সময়সীমায় {n}টি নমুনা",
+  "inv.title": "ইনভেন্টরি",
+  "inv.intro": "সব ডিভাইস এক নজরে: অবস্থা, interface, CPU আর উপলব্ধতা। স্প্রেডশিটের জন্য CSV নামান।",
+  "inv.csv": "CSV নামান",
+  "inv.summary": "{total}টি ডিভাইস: {up}টি চালু, {down}টি বন্ধ, {notPolled}টি এখনো পোল হয়নি।",
+  "inv.interfaces": "Interface",
+  "inv.cpu": "CPU"
 }

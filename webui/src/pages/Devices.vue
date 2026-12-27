@@ -13,6 +13,7 @@ const BUILTIN = ["standard-router", "linux-snmpd"];
 const devices = ref([]);
 const agents = ref([]);
 const templates = ref([]);
+const inventory = ref({ summary: {}, devices: [] });
 const flash = ref({ kind: "", text: "" });
 const busy = ref(false);
 
@@ -38,6 +39,7 @@ async function load() {
   try { devices.value = await get("/api/v1/devices"); } catch (err) { say("bad", errorText(err)); }
   try { agents.value = await get("/api/v1/registered-agents"); } catch (_) { agents.value = []; }
   try { templates.value = await get("/api/v1/templates"); } catch (_) { templates.value = []; }
+  try { inventory.value = await get("/api/v1/inventory"); } catch (_) { inventory.value = { summary: {}, devices: [] }; }
 }
 
 // Fill the form when a device is opened for editing.
@@ -190,6 +192,32 @@ watch([current, creating, devices], syncForm, { immediate: true });
           <a href="#/devices" class="ml-auto text-sm text-slate-500 hover:underline">{{ t("form.cancel") }}</a>
         </div>
       </form>
+    </section>
+
+    <section class="card space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="text-base font-semibold">{{ t("inv.title") }}</h2>
+          <p class="text-sm text-slate-500">{{ t("inv.intro") }}</p>
+        </div>
+        <a href="/api/v1/reports/devices.csv" class="btn" download>{{ t("inv.csv") }}</a>
+      </div>
+      <p class="text-sm text-slate-500">{{ t("inv.summary", { total: inventory.summary.total || 0, up: inventory.summary.up || 0, down: inventory.summary.down || 0, notPolled: inventory.summary.not_polled || 0 }) }}</p>
+      <div class="overflow-x-auto">
+        <table class="w-full">
+          <thead><tr><th class="th">{{ t("table.target") }}</th><th class="th">{{ t("table.state") }}</th><th class="th">{{ t("inv.interfaces") }}</th><th class="th">{{ t("inv.cpu") }}</th><th class="th">{{ t("sla.title") }}</th></tr></thead>
+          <tbody>
+            <tr v-for="d in inventory.devices" :key="d.name">
+              <td class="td font-semibold">{{ d.name }}</td>
+              <td class="td"><StatusPill :ok="d.polled ? d.up : null" :ok-text="t('state.up')" :bad-text="d.polled ? t('state.down') : t('health.noPoll')" /></td>
+              <td class="td">{{ d.interfaces }}</td>
+              <td class="td">{{ d.cpu_percent == null ? '-' : d.cpu_percent.toFixed(1) + '%' }}</td>
+              <td class="td">{{ d.availability_percent == null ? '-' : d.availability_percent.toFixed(2) + '%' }}</td>
+            </tr>
+            <tr v-if="!inventory.devices.length"><td colspan="5" class="py-6 text-center text-sm text-slate-500">{{ t("devices.none") }}</td></tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <DiscoveryPanel @added="load" />

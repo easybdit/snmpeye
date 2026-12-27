@@ -187,5 +187,11 @@
   "login.signedInShort": "Admin",
   "login.signInShort": "Sign in",
   "sla.title": "Availability",
-  "sla.window": "{n} samples in this range"
+  "sla.window": "{n} samples in this range",
+  "inv.title": "Inventory",
+  "inv.intro": "Every device at a glance: state, interfaces, CPU and availability. Download as CSV for a spreadsheet.",
+  "inv.csv": "Download CSV",
+  "inv.summary": "{total} devices: {up} up, {down} down, {notPolled} not polled yet.",
+  "inv.interfaces": "Interfaces",
+  "inv.cpu": "CPU"
 }
