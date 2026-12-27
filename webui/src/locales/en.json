@@ -185,5 +185,7 @@
   "discover.nameFor": "Name for the device at {host}:",
   "discover.added": "Device {name} added.",
   "login.signedInShort": "Admin",
-  "login.signInShort": "Sign in"
+  "login.signInShort": "Sign in",
+  "sla.title": "Availability",
+  "sla.window": "{n} samples in this range"
 }

@@ -522,6 +522,22 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                     self._json(200, {"active": alerts.active(), "history": alerts.history()})
             elif path == "/api/v1/history":
                 self._history(query)
+            elif path == "/api/v1/availability":
+                if history is None:
+                    return self._json(200, {"percent": None, "samples": 0})
+                name = (query.get("target", [""]) or [""])[0]
+                if not name:
+                    return self._json(400, {"error": "target is required"})
+                try:
+                    since_s = max(60, min(int((query.get("since", ["86400"]) or ["86400"])[0]), MAX_SINCE))
+                except ValueError:
+                    return self._json(400, {"error": "since must be a number of seconds"})
+                points = []
+                for series in history.query("up", {"target": name}, since=time.time() - since_s):
+                    points.extend(series["points"])
+                up = sum(1 for _, v in points if v >= 1)
+                self._json(200, {"target": name, "since": since_s, "samples": len(points), "up": up,
+                                 "percent": round(100.0 * up / len(points), 3) if points else None})
             elif path == "/api/v1/series":
                 self._json(200, history.series() if history is not None else [])
             elif path == "/api/v1/status":
@@ -585,7 +601,8 @@ def build_server(config: Config, collector: Collector, alerts=None,
     stale_after = max(300.0, config.server.interval * 5)
     ui_dir = find_ui_dir(config.server.ui_dir) if config.server.serve_ui else None
     handler = make_handler(collector, store, stale_after, alerts, history, ui_dir,
-                           devices, config.server.admin_token, discovery=DiscoveryManager())
+                           devices, config.server.admin_token,
+                           discovery=DiscoveryManager(allowed_networks=config.server.discovery_networks))
     httpd = ThreadingHTTPServer((config.server.listen_host, config.server.listen_port), handler)
     httpd.daemon_threads = True
     httpd.store = store  # the alert loop reads agent values from here

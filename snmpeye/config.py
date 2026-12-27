@@ -41,6 +41,7 @@ class ServerSpec:
     history_points: int = 360  # values kept per series (360 x 60 s = 6 hours by default)
     serve_ui: bool = True
     ui_dir: str = ""  # empty: find the UI automatically
+    discovery_networks: tuple = ()  # networks a scan may cover; empty = any (set this in production)
     database: str = ""  # SQLite file for devices added in the UI/API; empty: config file only
     admin_token: str = ""  # from the environment (admin_token_env); empty: changes via API/UI are refused
     agent_tokens: dict[str, str] = field(default_factory=dict)  # host name -> token
@@ -140,6 +141,7 @@ def load(path: str) -> Config:
         history_points=int(srv.get("history_points", 360)),
         serve_ui=bool(srv.get("serve_ui", True)),
         ui_dir=str(srv.get("ui_dir", "")),
+        discovery_networks=tuple(str(x) for x in srv.get("discovery_networks", [])),
         database=str(srv.get("database", "")),
         admin_token=os.environ.get(str(srv.get("admin_token_env", "SNMPEYE_ADMIN_TOKEN")), ""),
         agent_tokens={

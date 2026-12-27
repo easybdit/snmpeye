@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, onMounted } from "vue";
+import { computed, ref, onMounted, watch } from "vue";
 import { get } from "../lib/api.js";
 import { store } from "../lib/store.js";
 import { route } from "../lib/router.js";
@@ -7,6 +7,7 @@ import { t } from "../lib/i18n.js";
 import { fmt } from "../lib/format.js";
 import ChartCard from "../components/ChartCard.vue";
 import StatusPill from "../components/StatusPill.vue";
+import KpiCard from "../components/KpiCard.vue";
 
 const RANGES = { "1h": 3600, "6h": 21600, "24h": 86400 };
 const RANGE_KEYS = { "1h": "range.1h", "6h": "range.6h", "24h": "range.24h" };
@@ -22,6 +23,15 @@ onMounted(async () => {
   } catch (_) { saved.value = null; }
 });
 const target = computed(() => store.targets.find((x) => x.name === route.value.name) || null);
+// Availability over the selected range, from the same history as the graphs.
+const avail = ref({ percent: null, samples: 0 });
+async function loadAvailability() {
+  if (!route.value.name) return;
+  try {
+    avail.value = await get(`/api/v1/availability?target=${encodeURIComponent(route.value.name)}&since=${RANGES[range.value]}`);
+  } catch (_) { avail.value = { percent: null, samples: 0 }; }
+}
+watch([() => route.value.name, range, () => store.updatedAt], loadAvailability, { immediate: true });
 const metrics = computed(() => (target.value ? [...new Set(target.value.samples.map((s) => s.metric))].filter((m) => m !== "up") : []));
 const latest = computed(() => (target.value ? target.value.samples : []));
 const labelText = (labels) => Object.entries(labels).map(([k, v]) => `${k} ${v}`).join(" ") || "-";
@@ -48,6 +58,10 @@ const labelText = (labels) => Object.entries(labels).map(([k, v]) => `${k} ${v}`
           :class="range === r ? 'bg-brand-soft font-semibold text-brand dark:bg-brand-soft/20' : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-100'"
           @click="range = r">{{ t(RANGE_KEYS[r]) }}</button>
       </div>
+    </div>
+
+    <div class="grid gap-4 sm:grid-cols-2">
+      <KpiCard :label="t('sla.title')" :value="avail.percent == null ? '-' : avail.percent.toFixed(2) + '%'" :detail="t('sla.window', { n: avail.samples })" :tone="avail.percent == null ? 'idle' : avail.percent >= 99 ? 'ok' : avail.percent >= 95 ? 'warn' : 'bad'" />
     </div>
 
     <div class="grid gap-5 lg:grid-cols-2">

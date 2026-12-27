@@ -185,5 +185,7 @@
   "discover.nameFor": "{host}-এর ডিভাইসের নাম:",
   "discover.added": "ডিভাইস {name} যোগ হয়েছে।",
   "login.signedInShort": "অ্যাডমিন",
-  "login.signInShort": "সাইন ইন"
+  "login.signInShort": "সাইন ইন",
+  "sla.title": "উপলব্ধতা (uptime)",
+  "sla.window": "এই সময়সীমায় {n}টি নমুনা"
 }

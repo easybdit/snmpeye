@@ -210,3 +210,16 @@ class PolicyTests(unittest.TestCase):
             if all(j.finished for j in first):
                 break
             time.sleep(0.05)
+
+
+class AllowedNetworksTests(unittest.TestCase):
+    def test_scan_outside_allowed_networks_is_refused(self):
+        mgr = disc.DiscoveryManager(allowed_networks=("192.0.2.0/24",))
+        with self.assertRaises(disc.DiscoveryError) as ctx:
+            mgr.start("198.51.100.0/30", ["good"], confirmed=True)
+        self.assertIn("outside", str(ctx.exception))
+
+    def test_scan_inside_allowed_networks_is_accepted(self):
+        mgr = disc.DiscoveryManager(timeout=1, allowed_networks=("192.0.2.0/24",))
+        job = mgr.start("192.0.2.10-192.0.2.11", ["nope"], confirmed=True)
+        self.assertEqual(job.total, 2)

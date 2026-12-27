@@ -174,8 +174,9 @@ def probe(host: str, communities: list[str], timeout: float = 1.0) -> Finding | 
 class DiscoveryManager:
     """Runs scans in background threads and keeps the most recent results in memory."""
 
-    def __init__(self, timeout: float = 1.0):
+    def __init__(self, timeout: float = 1.0, allowed_networks: tuple = ()):
         self._timeout = timeout
+        self._allowed = [ipaddress.ip_network(n, strict=False) for n in allowed_networks]
         self._lock = threading.Lock()
         self._jobs: dict[str, Job] = {}
 
@@ -190,6 +191,11 @@ class DiscoveryManager:
         if any(len(c) > 128 or any(ch in c for ch in "\r\n\t") for c in clean):
             raise DiscoveryError("communities: each one up to 128 characters, no spaces or line breaks")
         addresses = expand_range(range_text)
+        if self._allowed:
+            for host in addresses:
+                ip = ipaddress.ip_address(host)
+                if not any(ip in net for net in self._allowed):
+                    raise DiscoveryError(f"range: {host} is outside the networks this server may scan")
         with self._lock:
             running = sum(1 for j in self._jobs.values() if not j.finished)
         if running >= MAX_RUNNING_JOBS:
