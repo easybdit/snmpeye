@@ -16,10 +16,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import __version__
-from .collector import Collector, Sample
+from .collector import Collector, Sample, poll_target
 from .config import Config
 from .exporter import render
 from .history import History
+from .store import DeviceStore, StoreError, device_to_target
 
 log = logging.getLogger("snmpeye.server")
 
@@ -112,7 +113,8 @@ def find_ui_dir(configured: str = "") -> Path | None:
 
 
 def make_handler(collector: Collector, store: AgentStore, stale_after: float, alerts=None,
-                 history: History | None = None, ui_dir: Path | None = None):
+                 history: History | None = None, ui_dir: Path | None = None,
+                 devices: DeviceStore | None = None, admin_token: str = ""):
     class Handler(BaseHTTPRequestHandler):
         server_version = "snmpeye"
 
@@ -166,6 +168,112 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             series = history.query(metric, filters, since=time.time() - since_s)
             self._json(200, {"metric": metric, "since": since_s, "series": series})
 
+        # ------------------------------------------------------------ devices
+
+        def _admin_error(self) -> tuple[int, dict] | None:
+            """None when the request may change devices; otherwise (status, body)."""
+            if not admin_token:
+                return 403, {"error": "changes are disabled: set the admin token (SNMPEYE_ADMIN_TOKEN) on the server"}
+            auth = self.headers.get("Authorization", "")
+            token = auth[7:] if auth.startswith("Bearer ") else ""
+            if not token or not hmac.compare_digest(token.encode(), admin_token.encode()):
+                return 401, {"error": "admin token required"}
+            return None
+
+        def _read_json(self) -> object:
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                raise StoreError("request: bad Content-Length")
+            if length <= 0 or length > 16 * 1024:
+                raise StoreError("request: body must be JSON, at most 16 KB")
+            try:
+                return json.loads(self.rfile.read(length).decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                raise StoreError("request: body is not valid JSON")
+
+        def _status(self) -> dict:
+            """Health summary for the UI's System check card. Never includes secrets."""
+            results = collector.snapshot()
+            up = sum(1 for r in results if r.up)
+            polled = [r.checked_at for r in results if r.checked_at]
+            agents = store.hosts(stale_after)
+            checks = []
+            if devices is None:
+                checks.append({"id": "database", "ok": None, "detail": "not configured"})
+            else:
+                try:
+                    count = len(devices.list())
+                    checks.append({"id": "database", "ok": True, "detail": f"{count} devices stored"})
+                except Exception as exc:  # report, never crash the status page
+                    checks.append({"id": "database", "ok": False, "detail": str(exc)})
+            checks.append({"id": "admin_token", "ok": bool(admin_token),
+                           "detail": "set" if admin_token else "not set: changes via UI/API are refused"})
+            checks.append({"id": "polling", "ok": (up == len(results) and len(results) > 0) if results else None,
+                           "detail": f"{up} of {len(results)} devices answering" if results else "no devices yet"})
+            fresh_agents = [a for a in agents if not a["stale"]]
+            checks.append({"id": "agents", "ok": (len(fresh_agents) > 0) if agents else None,
+                           "detail": f"{len(fresh_agents)} of {len(agents)} reporting" if agents else "no agents yet"})
+            return {
+                "version": __version__,
+                "targets": len(results),
+                "targets_up": up,
+                "last_poll": max(polled) if polled else 0,
+                "ui": ui_dir is not None,
+                "history": history.stats() if history is not None else None,
+                "checks": checks,
+            }
+
+        def _device_route(self, method: str, path: str) -> None:
+            if devices is None:
+                return self._json(404, {"error": "the device database is not configured (set [server] database)"})
+            parts = path[len("/api/v1/devices"):].strip("/").split("/") if path != "/api/v1/devices" else []
+            name = parts[0] if parts else ""
+            action = parts[1] if len(parts) > 1 else ""
+            try:
+                if method == "GET" and not name:
+                    return self._json(200, devices.list())
+                if method == "GET" and name and not action:
+                    dev = devices.get(name)
+                    return self._json(200, dev) if dev else self._json(404, {"error": "no such device"})
+                # Everything below changes state or runs a poll: admin only.
+                denied = self._admin_error()
+                if denied:
+                    return self._json(*denied)
+                if method == "POST" and not name:
+                    return self._json(201, devices.create(self._read_json()))
+                if method == "PUT" and name and not action:
+                    return self._json(200, devices.update(name, self._read_json()))
+                if method == "DELETE" and name and not action:
+                    if devices.delete(name):
+                        return self._send(204, b"", no_store=True)
+                    return self._json(404, {"error": "no such device"})
+                if method == "POST" and name and action == "test":
+                    dev = devices.get(name, reveal=True)
+                    if dev is None:
+                        return self._json(404, {"error": "no such device"})
+                    res = poll_target(device_to_target(dev))
+                    return self._json(200, {"up": res.up, "error": res.error, "samples": len(res.samples),
+                                            "values": [{"metric": x.metric, "labels": dict(x.labels), "value": x.value}
+                                                       for x in res.samples[:50]]})
+                return self._json(404, {"error": "not found"})
+            except KeyError:
+                return self._json(404, {"error": "no such device"})
+            except StoreError as exc:
+                return self._json(422, {"error": str(exc)})
+
+        def do_PUT(self):  # noqa: N802
+            path = urlsplit(self.path).path
+            if path.startswith("/api/v1/devices"):
+                return self._device_route("PUT", path)
+            self._json(404, {"error": "not found"})
+
+        def do_DELETE(self):  # noqa: N802
+            path = urlsplit(self.path).path
+            if path.startswith("/api/v1/devices"):
+                return self._device_route("DELETE", path)
+            self._json(404, {"error": "not found"})
+
         def do_GET(self):  # noqa: N802
             parts = urlsplit(self.path)
             path, query = parts.path, parse_qs(parts.query, keep_blank_values=True)
@@ -200,12 +308,9 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             elif path == "/api/v1/series":
                 self._json(200, history.series() if history is not None else [])
             elif path == "/api/v1/status":
-                self._json(200, {
-                    "version": __version__,
-                    "targets": len(collector.snapshot()),
-                    "ui": ui_dir is not None,
-                    "history": history.stats() if history is not None else None,
-                })
+                self._json(200, self._status())
+            elif path.startswith("/api/v1/devices"):
+                self._device_route("GET", path)
             elif path.startswith("/api/"):
                 self._json(404, {"error": "not found"})
             elif path in ("/", "/index.html"):
@@ -214,6 +319,9 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 self._static(path.lstrip("/"))
 
         def do_POST(self):  # noqa: N802
+            path = urlsplit(self.path).path
+            if path.startswith("/api/v1/devices"):
+                return self._device_route("POST", path)
             if self.path != "/api/ingest":
                 return self._send(404, "not found\n")
             auth = self.headers.get("Authorization", "")
@@ -239,11 +347,12 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
 
 
 def build_server(config: Config, collector: Collector, alerts=None,
-                 history: History | None = None) -> ThreadingHTTPServer:
+                 history: History | None = None, devices: DeviceStore | None = None) -> ThreadingHTTPServer:
     store = AgentStore(config.server.agent_tokens, history)
     stale_after = max(300.0, config.server.interval * 5)
     ui_dir = find_ui_dir(config.server.ui_dir) if config.server.serve_ui else None
-    handler = make_handler(collector, store, stale_after, alerts, history, ui_dir)
+    handler = make_handler(collector, store, stale_after, alerts, history, ui_dir,
+                           devices, config.server.admin_token)
     httpd = ThreadingHTTPServer((config.server.listen_host, config.server.listen_port), handler)
     httpd.daemon_threads = True
     httpd.store = store  # the alert loop reads agent values from here

@@ -5,6 +5,11 @@ All notable changes are listed here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Device database (SQLite, standard library). Devices added in the UI or API are stored in `[server] database`, and polled with the config-file devices. Stored with mode 0600.
+- Device API: `GET/POST /api/v1/devices`, `GET/PUT/DELETE /api/v1/devices/<name>`, `POST /api/v1/devices/<name>/test`. Changes need the admin token (`SNMPEYE_ADMIN_TOKEN`). The community is never returned.
+- Devices page in the UI: add, edit, enable or disable, test, delete.
+- System check card on the overview (database, admin token, polling, agents) from `/api/v1/status`.
+- Step-by-step guide for new users: `docs/how-to-setup.md`.
 - Interactive web UI: overview with search and an "only down" filter, a page for each device and host with graphs and 1 h / 6 h / 24 h ranges, latest values, and a modern light and dark design. Charts are plain SVG, with no external libraries.
 - Built-in history (in memory) for graphs, with `/api/v1/history`, `/api/v1/series` and `/api/v1/status`. Configurable with `history_points`.
 - The server serves the UI itself (`serve_ui`), so local use needs only one command.

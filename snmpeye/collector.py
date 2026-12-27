@@ -61,9 +61,11 @@ def poll_target(target: TargetSpec) -> TargetResult:
 class Collector:
     """Runs poll_target for every target on an interval in a daemon thread."""
 
-    def __init__(self, config: Config, history=None):
+    def __init__(self, config: Config, history=None, targets=None):
         self._config = config
         self._history = history
+        # Called every cycle: returns the current targets (config file + database devices).
+        self._targets = targets or (lambda: list(config.targets))
         self._lock = threading.Lock()
         self._results: dict[str, TargetResult] = {}
         self._stop = threading.Event()
@@ -71,10 +73,10 @@ class Collector:
 
     def snapshot(self) -> list[TargetResult]:
         with self._lock:
-            return [self._results[t.name] for t in self._config.targets if t.name in self._results]
+            return [self._results[t.name] for t in self._targets() if t.name in self._results]
 
     def poll_once(self) -> None:
-        targets = self._config.targets
+        targets = self._targets()
         if not targets:
             return
         workers = max(1, min(self._config.server.workers, len(targets)))

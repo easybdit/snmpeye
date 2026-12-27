@@ -13,7 +13,7 @@
   const RANGE_KEYS = { "1h": "range.1h", "6h": "range.6h", "24h": "range.24h" };
   const COUNTER_HINT = /octets|errors|packets|discards/;
 
-  const state = { targets: [], agents: [], alerts: { active: [], history: [] }, range: "1h", search: "", onlyDown: false };
+  const state = { targets: [], agents: [], alerts: { active: [], history: [] }, status: null, range: "1h", search: "", onlyDown: false };
   let lastRoute = "";
 
   function esc(text) {
@@ -104,11 +104,27 @@
     return '<div class="table-wrap"><table><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table></div>";
   }
 
+  const CHECK_KEYS = { database: "check.database", admin_token: "check.admin_token", polling: "check.polling", agents: "check.agents" };
+
+  function healthCard() {
+    const st = state.status;
+    if (!st || !st.checks) return "";
+    const items = st.checks.map((c) => {
+      const kind = c.ok === true ? "ok" : c.ok === false ? "bad" : "idle";
+      return '<li class="check-item ' + kind + '"><span class="check-dot"></span><div><strong>' +
+        esc(t(CHECK_KEYS[c.id] || c.id)) + "</strong><span>" + esc(c.detail) + "</span></div></li>";
+    }).join("");
+    const last = st.last_poll ? t("health.lastPoll", { time: ago(st.last_poll) }) : t("health.noPoll");
+    return '<section class="card card-wide"><div class="page-title"><h3>' + esc(t("section.health")) + '</h3><span class="muted">' +
+      esc(last) + '</span></div><ul class="checks">' + items + "</ul></section>";
+  }
+
   function renderOverview() {
     const q = state.search.trim().toLowerCase();
     const targets = state.targets.filter((x) => (!q || x.name.toLowerCase().includes(q)) && (!state.onlyDown || !x.up));
     const agents = state.agents.filter((a) => !q || a.host.toLowerCase().includes(q));
     setView(
+      healthCard() +
       '<div class="toolbar"><input id="search" type="search" value="' + esc(state.search) + '" placeholder="' + esc(t("search.placeholder")) + '" aria-label="' + esc(t("search.placeholder")) + '">' +
       '<label><input id="only-down" type="checkbox" ' + (state.onlyDown ? "checked" : "") + "> " + esc(t("filter.onlyDown")) + '</label><span class="spacer"></span></div>' +
       "<section><h2>" + esc(t("section.targets")) + "</h2>" +
@@ -212,12 +228,168 @@
     bindRange();
   }
 
+  // ------------------------------------------------------------ devices (add, edit, test, delete)
+
+  const PROFILE_NAMES = ["standard-router", "linux-snmpd"];
+  const ADMIN_KEY = "snmpeye.adminToken";
+
+  function adminToken() { return sessionStorage.getItem(ADMIN_KEY) || ""; }
+
+  async function callApi(method, path, body) {
+    const headers = { Accept: "application/json" };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (method !== "GET") headers.Authorization = "Bearer " + adminToken();
+    const res = await fetch(cfg.apiBase + path, {
+      method, headers, cache: "no-store", body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    let data = null;
+    if (res.status !== 204) { try { data = await res.json(); } catch (_) { data = null; } }
+    if (!res.ok) {
+      const err = new Error(data && data.error ? data.error : "HTTP " + res.status);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  function flash(kind, text) {
+    const box = $("flash");
+    if (!box) return;
+    box.className = "flash " + kind;
+    box.textContent = text;
+    box.hidden = false;
+  }
+
+  function errorText(err) {
+    if (err.status === 401 || err.status === 403) return t("admin.refused") + " (" + err.message + ")";
+    return t("msg.error", { error: err.message });
+  }
+
+  function fieldValue(form, name) {
+    const el = form.elements[name];
+    if (!el) return undefined;
+    return el.type === "checkbox" ? el.checked : el.value;
+  }
+
+  function deviceForm(dev) {
+    const d = dev || { name: "", host: "", port: 161, profile: "standard-router", timeout: 2, retries: 1, enabled: true };
+    const editing = !!dev;
+    const options = ["", ...PROFILE_NAMES].map((v) =>
+      '<option value="' + esc(v) + '"' + (v === d.profile ? " selected" : "") + ">" + esc(v || "-") + "</option>").join("");
+    return '<form id="device-form" class="form-grid" autocomplete="off">' +
+      '<label><span>' + esc(t("form.name")) + '</span><input name="name" required pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,62}" value="' + esc(d.name) + '"' + (editing ? " readonly" : "") + "></label>" +
+      '<label><span>' + esc(t("form.host")) + '</span><input name="host" required value="' + esc(d.host) + '" placeholder="192.0.2.1"></label>' +
+      '<label><span>' + esc(t("form.port")) + '</span><input name="port" type="number" min="1" max="65535" value="' + esc(d.port) + '"></label>' +
+      '<label><span>' + esc(t("form.community")) + '</span><input name="community" type="password" ' + (editing ? "" : "required ") +
+      'placeholder="' + esc(editing ? t("form.communityKeep") : "") + '"></label>' +
+      '<label><span>' + esc(t("form.profile")) + '</span><select name="profile">' + options + "</select></label>" +
+      '<label><span>' + esc(t("form.timeout")) + '</span><input name="timeout" type="number" step="0.5" min="0.5" max="30" value="' + esc(d.timeout) + '"></label>' +
+      '<label><span>' + esc(t("form.retries")) + '</span><input name="retries" type="number" min="0" max="5" value="' + esc(d.retries) + '"></label>' +
+      '<label class="check"><input name="enabled" type="checkbox"' + (d.enabled ? " checked" : "") + "> " + esc(t("form.enabled")) + "</label>" +
+      '<div class="form-actions"><button type="submit" class="primary">' + esc(t("form.save")) + "</button>" +
+      (editing ? '<button type="button" id="btn-test" class="ghost">' + esc(t("form.test")) + "</button>" +
+                 '<button type="button" id="btn-delete" class="danger">' + esc(t("form.delete")) + "</button>" : "") +
+      '<a class="ghost-link" href="#/devices">' + esc(t("form.cancel")) + "</a></div></form>";
+  }
+
+  function adminBar() {
+    const has = !!adminToken();
+    return '<div class="admin-bar"><span>' + esc(t(has ? "admin.unlocked" : "admin.locked")) + "</span>" +
+      '<button type="button" id="btn-admin" class="ghost">' + esc(t(has ? "admin.change" : "admin.unlock")) + "</button>" +
+      (has ? '<button type="button" id="btn-lock" class="ghost">' + esc(t("admin.lock")) + "</button>" : "") + "</div>";
+  }
+
+  async function renderDevices(name, creating) {
+    let list;
+    try {
+      list = await callApi("GET", "/api/v1/devices");
+    } catch (err) {
+      return setView('<div class="page-title"><h2>' + esc(t("devices.title")) + '</h2></div><p class="card-error">' + esc(err.message) + "</p>");
+    }
+    const current = name ? list.find((d) => d.name === name) || null : null;
+    const rows = list.map((d) => '<tr><td><a href="#/devices/' + encodeURIComponent(d.name) + '">' + esc(d.name) + "</a></td><td>" +
+      esc(d.host) + "</td><td>" + esc(d.profile || "-") + "</td><td>" + badge(d.enabled, "state.enabled", "state.disabled") + "</td></tr>");
+    const formHtml = creating || current
+      ? '<section class="card"><h3>' + esc(t(current ? "devices.edit" : "devices.add")) + "</h3>" + deviceForm(current) + "</section>"
+      : "";
+    setView(
+      '<div class="page-title"><h2>' + esc(t("devices.title")) + '</h2><a class="btn-primary" href="#/devices/new">' + esc(t("devices.add")) + "</a></div>" +
+      '<p class="muted">' + esc(t("devices.intro")) + "</p>" + adminBar() +
+      '<div id="flash" class="flash" hidden></div>' +
+      '<div class="grid">' + formHtml + '<section class="card-wide"><div class="table-wrap">' +
+      table(["table.target", "table.host", "table.profile", "table.state"], rows, "devices.none", 4) + "</div></section></div>"
+    );
+    bindDevicePage(current);
+  }
+
+  function bindDevicePage(current) {
+    const btnAdmin = $("btn-admin");
+    if (btnAdmin) btnAdmin.addEventListener("click", () => {
+      const token = window.prompt(t("admin.prompt"));
+      if (token) { sessionStorage.setItem(ADMIN_KEY, token); route(true); }
+    });
+    const btnLock = $("btn-lock");
+    if (btnLock) btnLock.addEventListener("click", () => { sessionStorage.removeItem(ADMIN_KEY); route(true); });
+
+    const form = $("device-form");
+    if (form) form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!adminToken()) return flash("bad", t("admin.needToken"));
+      const body = {
+        name: fieldValue(form, "name"), host: fieldValue(form, "host"),
+        port: Number(fieldValue(form, "port")), profile: fieldValue(form, "profile"),
+        timeout: Number(fieldValue(form, "timeout")), retries: Number(fieldValue(form, "retries")),
+        enabled: fieldValue(form, "enabled"),
+      };
+      const community = fieldValue(form, "community");
+      if (community) body.community = community;
+      try {
+        if (current) await callApi("PUT", "/api/v1/devices/" + encodeURIComponent(current.name), body);
+        else await callApi("POST", "/api/v1/devices", body);
+        flash("ok", t("msg.saved"));
+        location.hash = "#/devices/" + encodeURIComponent(body.name);
+      } catch (err) {
+        flash("bad", errorText(err));
+      }
+    });
+
+    const btnTest = $("btn-test");
+    if (btnTest && current) btnTest.addEventListener("click", async () => {
+      if (!adminToken()) return flash("bad", t("admin.needToken"));
+      btnTest.disabled = true;
+      try {
+        const r = await callApi("POST", "/api/v1/devices/" + encodeURIComponent(current.name) + "/test");
+        flash(r.up ? "ok" : "bad", r.up ? t("msg.testOk", { n: r.samples }) : t("msg.testFail", { error: r.error }));
+      } catch (err) {
+        flash("bad", errorText(err));
+      } finally {
+        btnTest.disabled = false;
+      }
+    });
+
+    const btnDelete = $("btn-delete");
+    if (btnDelete && current) btnDelete.addEventListener("click", async () => {
+      if (!adminToken()) return flash("bad", t("admin.needToken"));
+      if (!window.confirm(t("confirm.delete", { name: current.name }))) return;
+      try {
+        await callApi("DELETE", "/api/v1/devices/" + encodeURIComponent(current.name));
+        flash("ok", t("msg.deleted"));
+        location.hash = "#/devices";
+      } catch (err) {
+        flash("bad", errorText(err));
+      }
+    });
+  }
+
   // ------------------------------------------------------------ routing and refresh
 
   function currentRoute() {
     const h = (location.hash || "#/").replace(/^#/, "");
     if (h.startsWith("/device/")) return { kind: "device", name: decodeURIComponent(h.slice(8)) };
     if (h.startsWith("/host/")) return { kind: "host", name: decodeURIComponent(h.slice(6)) };
+    if (h === "/devices") return { kind: "devices" };
+    if (h === "/devices/new") return { kind: "devices", creating: true };
+    if (h.startsWith("/devices/")) return { kind: "devices", name: decodeURIComponent(h.slice(9)) };
     return { kind: "overview" };
   }
 
@@ -228,19 +400,22 @@
     lastRoute = key;
     if (r.kind === "device") await renderDevice(r.name);
     else if (r.kind === "host") await renderHost(r.name);
+    else if (r.kind === "devices") await renderDevices(r.name, !!r.creating);
     else renderOverview();
   }
 
   async function refresh() {
     try {
-      const [targets, agents, alerts] = await Promise.all([
+      const [targets, agents, alerts, status] = await Promise.all([
         getJson("/api/v1/targets"),
         getJson("/api/v1/agents"),
         getJson("/api/v1/alerts").catch(() => ({ active: [], history: [] })),
+        getJson("/api/v1/status").catch(() => null),
       ]);
       state.targets = targets;
       state.agents = agents;
       state.alerts = alerts;
+      state.status = status;
       $("status").textContent = t("status.updated", { time: new Date().toLocaleTimeString(i18n.current, { timeZone: zone }) });
       $("status").className = "ok-text";
       await route(true);

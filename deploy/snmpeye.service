@@ -14,6 +14,9 @@ ExecStart=/usr/bin/python3 -m snmpeye serve -c /etc/snmpeye/snmpeye.toml
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
+# /var/lib/snmpeye is created and owned by the service user; the device database lives there.
+StateDirectory=snmpeye
+StateDirectoryMode=0750
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true

@@ -43,10 +43,20 @@ def cmd_serve(args: argparse.Namespace) -> int:
     from .history import History
 
     manager = alert_mod.build_manager(conf.alerts, conf.notifiers, os.environ.get)
+    from .store import DeviceStore
+
     history = History(max_points=conf.server.history_points)
-    collector = Collector(conf, history)
+    devices = None
+    provider = None
+    if conf.server.database:
+        devices = DeviceStore(conf.server.database, reserved_names={t.name for t in conf.targets})
+
+        def provider():
+            # config-file targets first, then the enabled devices from the database
+            return list(conf.targets) + devices.targets()
+    collector = Collector(conf, history, provider)
     collector.start()
-    httpd = build_server(conf, collector, manager, history)
+    httpd = build_server(conf, collector, manager, history, devices)
     stop = threading.Event()
 
     def alert_loop() -> None:

@@ -148,3 +148,34 @@ footer select {
 @media (prefers-reduced-motion: no-preference) {
   .badge, .segmented button, .toolbar input { transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
 }
+
+/* System check card */
+.checks { list-style: none; margin: .9rem 0 0; padding: 0; display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.check-item { display: flex; gap: .7rem; align-items: flex-start; padding: .7rem .8rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.check-item strong { display: block; font-size: .9rem; }
+.check-item span { font-size: .84rem; color: var(--muted); }
+.check-dot { width: .6rem; height: .6rem; border-radius: 50%; margin-top: .35rem; flex: none; background: var(--muted); }
+.check-item.ok .check-dot { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
+.check-item.bad .check-dot { background: var(--bad); box-shadow: 0 0 0 4px var(--bad-soft); }
+.check-item.bad { border-color: var(--bad); }
+
+/* Forms, flash messages and admin bar (devices page) */
+.form-grid { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.form-grid label { display: grid; gap: .3rem; font-size: .88rem; color: var(--muted); }
+.form-grid label.check { display: flex; align-items: center; gap: .5rem; align-self: end; }
+.form-grid input, .form-grid select {
+  font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 9px; padding: .55rem .7rem; width: 100%;
+}
+.form-actions { grid-column: 1 / -1; display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+button { font: inherit; cursor: pointer; border-radius: 9px; padding: .5rem .95rem; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+button.primary, .btn-primary { background: var(--brand); border-color: var(--brand); color: #fff; text-decoration: none; display: inline-block; padding: .5rem .95rem; border-radius: 9px; font-weight: 600; }
+button.danger { color: var(--bad); border-color: var(--bad-soft); background: var(--bad-soft); }
+button.ghost { background: transparent; }
+button:disabled { opacity: .55; cursor: wait; }
+.ghost-link { color: var(--muted); align-self: center; }
+.admin-bar { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; font-size: .9rem; color: var(--muted); margin: 0 0 1rem; }
+.flash { padding: .6rem .9rem; border-radius: 10px; margin: 0 0 1rem; font-size: .92rem; }
+.flash[hidden] { display: none; }
+.flash.ok { background: var(--ok-soft); color: var(--ok); }
+.flash.bad { background: var(--bad-soft); color: var(--bad); }

@@ -2,6 +2,7 @@
 
 | Guide | For | What it covers |
 |---|---|---|
+| [How to set up, step by step](how-to-setup.md) | new users | Full walkthrough: local test, team server, devices, agents, alerts |
 | [Getting started](getting-started.md) | everyone | Install, first run, first device |
 | [Configuration](configuration.md) | operators | Every setting in `snmpeye.toml` |
 | [SNMP devices](snmp-devices.md) | network engineers | SNMP v2c and v3 setup, common OIDs, examples |
