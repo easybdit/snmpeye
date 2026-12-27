@@ -6,6 +6,7 @@ import argparse
 import logging
 import os
 import sys
+import threading
 
 from . import __version__, agent, config as cfg, snmp
 from .collector import Collector, poll_target
@@ -36,18 +37,32 @@ def cmd_serve(args: argparse.Namespace) -> int:
     if not snmp.ping_ok():
         print("error: net-snmp tools (snmpget, snmpwalk) not found", file=sys.stderr)
         return 2
+    from . import alerts as alert_mod
     from .server import build_server
 
+    manager = alert_mod.build_manager(conf.alerts, conf.notifiers, os.environ.get)
     collector = Collector(conf)
     collector.start()
-    httpd = build_server(conf, collector)
+    httpd = build_server(conf, collector, manager)
+    stop = threading.Event()
+
+    def alert_loop() -> None:
+        while not stop.wait(conf.server.interval):
+            try:
+                manager.evaluate(collector.snapshot(), httpd.store.samples(httpd.stale_after))
+            except Exception:  # keep alerting alive whatever happens
+                logging.getLogger("snmpeye.alerts").exception("alert cycle failed")
+
+    threading.Thread(target=alert_loop, name="snmpeye-alerts", daemon=True).start()
     host, port = httpd.server_address[:2]
-    logging.getLogger("snmpeye").info("listening on %s:%s, %d targets", host, port, len(conf.targets))
+    logging.getLogger("snmpeye").info(
+        "listening on %s:%s, %d targets, %d alert rules", host, port, len(conf.targets), len(conf.alerts))
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        stop.set()
         collector.stop()
         httpd.server_close()
     return 0

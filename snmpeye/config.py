@@ -45,6 +45,8 @@ class ServerSpec:
 class Config:
     server: ServerSpec
     targets: list[TargetSpec]
+    alerts: list[dict] = field(default_factory=list)  # validated in alerts.build_rules
+    notifiers: list[dict] = field(default_factory=list)  # built in alerts.build_notifiers
 
 
 def _secret(table: dict, key: str, env_key: str, where: str, default: str = "") -> str:
@@ -132,4 +134,10 @@ def load(path: str) -> Config:
     names = [t.name for t in targets]
     if len(names) != len(set(names)):
         raise ConfigError("target names must be unique")
-    return Config(server=server, targets=targets)
+    alerts = list(data.get("alert", []))
+    notifiers = list(data.get("notifier", []))
+    for i, rule in enumerate(alerts):
+        for key in ("name", "metric", "op", "threshold"):
+            if key not in rule:
+                raise ConfigError(f"alert #{i + 1}: missing '{key}'")
+    return Config(server=server, targets=targets, alerts=alerts, notifiers=notifiers)

@@ -86,7 +86,7 @@ def validate_payload(payload: object) -> dict[str, float]:
     return clean
 
 
-def make_handler(collector: Collector, store: AgentStore, stale_after: float):
+def make_handler(collector: Collector, store: AgentStore, stale_after: float, alerts=None):
     class Handler(BaseHTTPRequestHandler):
         server_version = "snmpeye"
 
@@ -123,6 +123,11 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float):
                 ])
             elif self.path == "/api/v1/agents":
                 self._send_json(200, store.hosts(stale_after))
+            elif self.path == "/api/v1/alerts":
+                if alerts is None:
+                    self._send_json(200, {"active": [], "history": []})
+                else:
+                    self._send_json(200, {"active": alerts.active(), "history": alerts.history()})
             else:
                 self._send(404, "not found\n")
 
@@ -154,10 +159,12 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float):
     return Handler
 
 
-def build_server(config: Config, collector: Collector) -> ThreadingHTTPServer:
+def build_server(config: Config, collector: Collector, alerts=None) -> ThreadingHTTPServer:
     store = AgentStore(config.server.agent_tokens)
     stale_after = max(300.0, config.server.interval * 5)
-    handler = make_handler(collector, store, stale_after)
+    handler = make_handler(collector, store, stale_after, alerts)
     httpd = ThreadingHTTPServer((config.server.listen_host, config.server.listen_port), handler)
     httpd.daemon_threads = True
+    httpd.store = store  # the alert loop reads agent values from here
+    httpd.stale_after = stale_after
     return httpd
