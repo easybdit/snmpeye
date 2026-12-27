@@ -43,6 +43,9 @@ class AlertRule:
     target: str = ""  # optional: only this target / agent host
     severity: str = "warning"
     description: str = ""
+    # Fire only after the condition held for this many consecutive evaluations
+    # (per label set). 0 means fire on the first match, as before.
+    hold: int = 0
 
 
 @dataclass(frozen=True)
@@ -90,14 +93,18 @@ class AlertManager:
         self._firing: set[tuple[str, tuple]] = set()
         self._history: list[dict] = []  # newest last, kept in memory
         self.history_limit = 200
+        # Consecutive evaluations in which the condition was true, per (rule, labels).
+        self._streak: dict[tuple[str, tuple], int] = {}
 
     def evaluate(self, results: list[TargetResult], agent_samples: list[Sample]) -> list[AlertEvent]:
         now_firing: set[tuple[str, tuple]] = set()
         observed: set[tuple[str, tuple]] = set()
+        new_streak: dict[tuple[str, tuple], int] = {}  # only keys true in this evaluation
         events: list[AlertEvent] = []
         observations = list(_observations(results, agent_samples))
         for rule in self.rules:
             compare = OPS[rule.op]
+            needed = max(rule.hold, 1)
             for metric, labels, value in observations:
                 if metric != rule.metric:
                     continue
@@ -106,11 +113,17 @@ class AlertManager:
                 key = (rule.name, tuple(sorted(labels.items())))
                 observed.add(key)
                 if compare(value, rule.threshold):
-                    now_firing.add(key)
-                    if key not in self._firing:
-                        events.append(AlertEvent(rule.name, "firing", rule.severity, labels, value, rule.description))
+                    streak = self._streak.get(key, 0) + 1
+                    new_streak[key] = streak
+                    if streak >= needed:
+                        now_firing.add(key)
+                        if key not in self._firing:
+                            events.append(AlertEvent(rule.name, "firing", rule.severity, labels, value, rule.description))
                 elif key in self._firing:
                     events.append(AlertEvent(rule.name, "resolved", rule.severity, labels, value, rule.description))
+        # A false evaluation resets the count; a key not seen this round drops
+        # its count too, so only consecutive evaluations add up.
+        self._streak = new_streak
         # A firing alert whose source stopped reporting stays firing: no data
         # is not the same as "recovered". It clears only when a value is seen again.
         self._firing = now_firing | {k for k in self._firing if k not in observed}
@@ -268,6 +281,12 @@ def build_rules(raw: list[dict]) -> list[AlertRule]:
         severity = str(r.get("severity", "warning"))
         if severity not in SEVERITIES:
             raise ValueError(f"{where}: severity must be one of {', '.join(SEVERITIES)}")
+        try:
+            hold = int(r.get("hold", 0))
+        except (TypeError, ValueError):
+            raise ValueError(f"hold: must be an integer from 0 to 1000 ({where})") from None
+        if not 0 <= hold <= 1000:
+            raise ValueError(f"hold: must be from 0 to 1000 ({where}), got {hold}")
         rules.append(AlertRule(
             name=str(r["name"]),
             metric=str(r["metric"]),
@@ -276,6 +295,7 @@ def build_rules(raw: list[dict]) -> list[AlertRule]:
             target=str(r.get("target", "")),
             severity=severity,
             description=str(r.get("description", "")),
+            hold=hold,
         ))
     return rules
 
