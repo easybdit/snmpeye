@@ -64,7 +64,7 @@ Then open Grafana at http://127.0.0.1:3000 (user `admin`), Prometheus at
 http://127.0.0.1:9090, and SNMPeye at http://127.0.0.1:9810. All ports are bound to
 localhost. Put a reverse proxy with HTTPS in front before you expose them.
 
-The image is built on Debian 13 (`python:3.12-slim`). pip is upgraded at build time, and no installed Python package has an open advisory. The base system still has open CVEs that Debian has not fixed yet, including some in the Python 3.12 interpreter and in Debian packages; they are listed in [CHANGELOG.md](CHANGELOG.md) under Security.
+The image is built on Debian 13 (`python:3.13-slim`). pip is upgraded at build time, and no installed Python package has an open advisory. The base system still has open CVEs that Debian has not fixed yet, including some in the Debian packages; they are listed in [CHANGELOG.md](CHANGELOG.md) under Security.
 
 ### 2. Debian or Ubuntu package
 

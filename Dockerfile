@@ -1,5 +1,5 @@
 # SNMPeye server image. Python standard library only, plus the net-snmp client tools.
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends snmp \
