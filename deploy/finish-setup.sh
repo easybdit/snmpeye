@@ -26,26 +26,31 @@ fail() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 say "1/4 Installing the code"
 "$REPO_DIR/deploy/install.sh"
 
-# ---------------------------------------------------------------- 2. admin token
-say "2/4 Admin token"
+# ---------------------------------------------------------------- 2. admin token (optional)
+say "2/4 Admin token (optional)"
 mkdir -p "$(dirname "$ENV_FILE")"
 touch "$ENV_FILE"
 if grep -q "^${TOKEN_VAR}=.\+" "$ENV_FILE"; then
-  echo "Admin token already set. Keeping it (to change it, edit $ENV_FILE by hand)."
+  echo "Admin token already set in $ENV_FILE. Keeping it."
 else
-  echo "Type a new admin token (at least 16 characters). Typing is hidden."
-  read -r -s -p "Admin token: " token; echo
-  read -r -s -p "Type it again: " token2; echo
-  [ "$token" = "$token2" ] || fail "the two entries do not match"
-  [ "${#token}" -ge 16 ] || fail "token must be at least 16 characters"
-  case "$token" in *[[:space:]]*) fail "token must not contain spaces";; esac
-  tmp="$(mktemp)"
-  grep -v "^${TOKEN_VAR}=" "$ENV_FILE" > "$tmp" || true
-  printf '%s=%s\n' "$TOKEN_VAR" "$token" >> "$tmp"
-  install -m 0640 -o root -g snmpeye "$tmp" "$ENV_FILE"
-  rm -f "$tmp"
+  echo "The admin token is only for scripts and the API. The web wizard creates the admin password."
+  echo "Press Enter to skip, or type a token (at least 16 characters, typing is hidden)."
+  read -r -s -p "Admin token (Enter to skip): " token; echo
+  if [ -z "$token" ]; then
+    echo "Skipped. You can set it later in $ENV_FILE."
+  else
+    read -r -s -p "Type it again: " token2; echo
+    [ "$token" = "$token2" ] || fail "the two entries do not match"
+    [ "${#token}" -ge 16 ] || fail "token must be at least 16 characters"
+    case "$token" in *[[:space:]]*) fail "token must not contain spaces";; esac
+    tmp="$(mktemp)"
+    grep -v "^${TOKEN_VAR}=" "$ENV_FILE" > "$tmp" || true
+    printf '%s=%s\n' "$TOKEN_VAR" "$token" >> "$tmp"
+    install -m 0640 -o root -g snmpeye "$tmp" "$ENV_FILE"
+    rm -f "$tmp"
+    echo "Saved to $ENV_FILE (mode 0640, group snmpeye)."
+  fi
   unset token token2
-  echo "Saved to $ENV_FILE (mode 0640, group snmpeye)."
 fi
 chown root:snmpeye "$ENV_FILE"
 chmod 0640 "$ENV_FILE"
