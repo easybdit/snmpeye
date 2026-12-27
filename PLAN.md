@@ -32,18 +32,21 @@ Both feed one `/metrics` endpoint in Prometheus format, so Prometheus and Grafan
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0 | Repo, LICENSE (GPL-3.0), README, CHANGELOG, plan | this step |
+| 0 | Repo, LICENSE (GPL-3.0), README, CHANGELOG, plan | done |
 | 1 | SNMP wrapper, TOML config, background collector, `/metrics`, CLI `check` and `serve` | done |
 | 2 | Push agent (`agent` command) and `/api/ingest` with token auth | done |
 | 3 | Tests (fake `snmpget`/`snmpwalk`), GitHub Actions CI | done |
 | 4 | Threshold alerts: webhook, Slack, Telegram, email | done |
 | 5 | Web UI: English and Bangla, time zones, alerts panel | done |
-| 6 | Docker image, `docker-compose` with Prometheus and Grafana | done (not built here: no Docker) |
-| 7 | `.deb` package (built and tested); `.rpm` config (not built here) | done (rpm pending) |
+| 6 | Docker image, `docker-compose` with Prometheus and Grafana | image built and tested on Python 3.14; the full compose stack is not tested yet |
+| 7 | `.deb` package (built and tested); `.rpm` config (not built here) | `.deb` done, `.rpm` pending |
+| 8 | Setup wizard, device database (SQLite or MariaDB), roles, audit log | done |
+| 9 | Discovery, inventory and CSV, graph presets, LLDP map, alert hold and escalation | done |
+| 10 | SLA report, alert schedules, graph template editor, SNMP traps, more maps, in-process SNMP | in progress |
 
 ## 5. Risks and limits (v0.1)
 
-- Only SNMP GET and WALK are used. Traps and SNMP v3 are not in v0.1.
+- Only SNMP GET and WALK are used. Traps are not received yet.
 - Agent state is kept in memory. A server restart clears agent data until the next push. Persistence (SQLite) is planned.
 - Real SNMP devices were not tested in v0.1. Tests use a fake `snmpget`. Tests against real `snmpd` need a host where it can be installed.
 - The agent sends data over HTTP inside the LAN, or HTTPS in production. TLS is the reverse proxy's job (nginx) in v0.1.

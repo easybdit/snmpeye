@@ -20,12 +20,14 @@ All notable changes are listed here. The format follows Keep a Changelog.
 - MariaDB and MySQL support for the device database (optional, `pip install "snmpeye[mysql]"`). Set `database = "env:SNMPEYE_DATABASE_URL"`. SQLite stays the default and existing SQLite data is unchanged.
 
 ### Changed
+- CI also runs on Python 3.14.
 - The web UI is rewritten in Vue 3 with Tailwind CSS. The source is in `webui/`, and the built files in `ui/` are served by the server. Users need no Node.js; only developers who change the UI run the build.
 
 ### Security
-- Docker image: pip is upgraded in the base image, which clears five published pip advisories (Grype scan, 2026-12-27).
-- Docker image: 17 Debian 13 base-package CVEs are still open (util-linux, systemd, glibc, ncurses, perl, sqlite, net-snmp, and others). Debian has not shipped fixes for them to this image yet, so Trivy, Grype and debsecan all report them. The only net-snmp entry, CVE-2026-89147, is an snmpd (agent) denial of service; the image contains the client tools only. The image is rebuilt and rescanned after each Debian security update.
-- Python: no open advisory for any installed Python package, and none in the SNMPeye code (standard library only). The base image moved from Python 3.12 to 3.13 (the 3.12 interpreter had Medium and Low CVEs with fixes only in 3.13 and later). The optional PyMySQL extra is not in the image.
+- Docker image: the base moved from Python 3.12 to 3.14, and pip is upgraded at build time. This clears the pip advisories and some of the interpreter's.
+- Docker image: CVEs in Debian 13 base packages are still open, because Debian 13 has no fixed version yet. On 2026-12-28 Grype listed 6 Critical and 74 High rows, one row per package and CVE. The Critical ones are all in perl. Trivy listed 17 CVEs, all High. The net-snmp entry, CVE-2026-89147, is a denial of service in the SNMP agent (`snmpd`), which the image does not run.
+- Docker image: nine Medium or lower CVEs are open in the Python 3.14 interpreter. Their fixes are in Python 3.15 or 3.16.
+- Rebuild the image with `docker compose build --pull` to pick up Debian fixes when they arrive.
 
 ### Known issues
 - `snmpeye init` writes `listen_host = "127.0.0.1"`. Inside a container that is unreachable from the host, so use `0.0.0.0` in the config for `docker run` (the compose file already does this).

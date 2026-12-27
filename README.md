@@ -64,7 +64,7 @@ Then open Grafana at http://127.0.0.1:3000 (user `admin`), Prometheus at
 http://127.0.0.1:9090, and SNMPeye at http://127.0.0.1:9810. All ports are bound to
 localhost. Put a reverse proxy with HTTPS in front before you expose them.
 
-The image is built on Debian 13 (`python:3.13-slim`). pip is upgraded at build time, and no installed Python package has an open advisory. The base system still has open CVEs that Debian has not fixed yet, including some in the Debian packages; they are listed in [CHANGELOG.md](CHANGELOG.md) under Security.
+The image is built on Debian 13 (`python:3.14-slim`). pip is upgraded at build time, and no installed Python package has an open advisory. The base system still has open CVEs that Debian has not fixed yet, including some in the Debian packages; they are listed in [CHANGELOG.md](CHANGELOG.md) under Security.
 
 ### 2. Debian or Ubuntu package
 
@@ -158,7 +158,7 @@ Full guides are in [docs/](docs/): getting started, configuration, SNMP devices,
 
     python3 -m unittest discover -s tests -v
 
-The tests use a fake `snmpget` and `snmpwalk`, so no device is needed. CI runs on Python 3.11 to 3.13.
+The tests use a fake `snmpget` and `snmpwalk`, so no device is needed. CI runs on Python 3.11 to 3.14.
 See [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request.
 
 ## Roadmap
