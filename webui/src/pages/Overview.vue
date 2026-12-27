@@ -60,13 +60,13 @@ const diskUsed = (m) => (m.disk_used_bytes != null && m.disk_total_bytes ? Math.
       <h2 class="mb-3 text-base font-semibold">{{ t("section.targets") }}</h2>
       <div class="overflow-x-auto">
         <table class="w-full">
-          <thead><tr><th class="th">{{ t("table.target") }}</th><th class="th">{{ t("table.state") }}</th><th class="th">{{ t("table.lastPoll") }}</th><th class="th">{{ t("table.details") }}</th></tr></thead>
+          <thead><tr><th class="th">{{ t("table.target") }}</th><th class="th">{{ t("table.state") }}</th><th class="th hidden sm:table-cell">{{ t("table.lastPoll") }}</th><th class="th hidden md:table-cell">{{ t("table.details") }}</th></tr></thead>
           <tbody>
             <tr v-for="x in targets" :key="x.name" class="hover:bg-slate-50 dark:hover:bg-slate-800/50">
               <td class="td"><a :href="'#/device/' + encodeURIComponent(x.name)" class="font-semibold text-brand hover:underline">{{ x.name }}</a></td>
               <td class="td"><StatusPill :ok="x.up" :ok-text="t('state.up')" :bad-text="t('state.down')" /></td>
-              <td class="td whitespace-nowrap" :title="localTime(x.checked_at)">{{ ago(x.checked_at) }}</td>
-              <td class="td text-slate-500">{{ x.up ? t("detail.samples", { count: x.samples.length }) : (x.error || t("detail.noAnswer")) }}</td>
+              <td class="td hidden whitespace-nowrap sm:table-cell" :title="localTime(x.checked_at)">{{ ago(x.checked_at) }}</td>
+              <td class="td hidden text-slate-500 md:table-cell">{{ x.up ? t("detail.samples", { count: x.samples.length }) : (x.error || t("detail.noAnswer")) }}</td>
             </tr>
             <tr v-if="!targets.length"><td colspan="4" class="py-8 text-center text-sm text-slate-500">{{ t("empty.targets") }}</td></tr>
           </tbody>
@@ -78,14 +78,14 @@ const diskUsed = (m) => (m.disk_used_bytes != null && m.disk_total_bytes ? Math.
       <h2 class="mb-3 text-base font-semibold">{{ t("section.agents") }}</h2>
       <div class="overflow-x-auto">
         <table class="w-full">
-          <thead><tr><th class="th">{{ t("table.host") }}</th><th class="th">{{ t("table.state") }}</th><th class="th">{{ t("table.lastSeen") }}</th><th class="th">{{ t("table.load1") }}</th><th class="th">{{ t("table.memoryFree") }}</th><th class="th">{{ t("table.diskUsed") }}</th></tr></thead>
+          <thead><tr><th class="th">{{ t("table.host") }}</th><th class="th">{{ t("table.state") }}</th><th class="th hidden md:table-cell">{{ t("table.lastSeen") }}</th><th class="th">{{ t("table.load1") }}</th><th class="th hidden md:table-cell">{{ t("table.memoryFree") }}</th><th class="th">{{ t("table.diskUsed") }}</th></tr></thead>
           <tbody>
             <tr v-for="a in agents" :key="a.host" class="hover:bg-slate-50 dark:hover:bg-slate-800/50">
               <td class="td"><a :href="'#/host/' + encodeURIComponent(a.host)" class="font-semibold text-brand hover:underline">{{ a.host }}</a></td>
               <td class="td"><StatusPill :ok="!a.stale" :ok-text="t('state.online')" :bad-text="t('state.stale')" /></td>
-              <td class="td whitespace-nowrap">{{ ago(a.last_seen) }}</td>
+              <td class="td hidden whitespace-nowrap md:table-cell">{{ ago(a.last_seen) }}</td>
               <td class="td">{{ a.metrics.load1 != null ? a.metrics.load1.toFixed(2) : "-" }}</td>
-              <td class="td whitespace-nowrap">{{ memFree(a.metrics) }}</td>
+              <td class="td hidden whitespace-nowrap md:table-cell">{{ memFree(a.metrics) }}</td>
               <td class="td">{{ diskUsed(a.metrics) }}</td>
             </tr>
             <tr v-if="!agents.length"><td colspan="6" class="py-8 text-center text-sm text-slate-500">{{ t("empty.agents") }}</td></tr>

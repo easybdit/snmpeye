@@ -183,5 +183,7 @@
   "discover.add": "Add",
   "discover.none": "No SNMP devices answered in this range.",
   "discover.nameFor": "Name for the device at {host}:",
-  "discover.added": "Device {name} added."
+  "discover.added": "Device {name} added.",
+  "login.signedInShort": "Admin",
+  "login.signInShort": "Sign in"
 }

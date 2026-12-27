@@ -93,8 +93,8 @@ const linkClass = (key) => (route.value.page === key
             </nav>
             <div class="ml-auto flex items-center gap-3 text-sm">
               <span v-if="store.error" class="pill pill-bad">{{ t("status.unreachable", { error: store.error }) }}</span>
-              <span v-else-if="store.signedIn" class="pill pill-ok">{{ t("login.signedIn") }}</span>
-              <span v-else class="pill pill-idle">{{ t("login.needed") }}</span>
+              <span v-else-if="store.signedIn" class="pill pill-ok" :title="t('login.signedIn')"><span class="sm:hidden">{{ t("login.signedInShort") }}</span><span class="hidden sm:inline">{{ t("login.signedIn") }}</span></span>
+              <span v-else class="pill pill-idle" :title="t('login.needed')"><span class="sm:hidden">{{ t("login.signInShort") }}</span><span class="hidden sm:inline">{{ t("login.needed") }}</span></span>
             </div>
           </div>
         </header>

@@ -183,5 +183,7 @@
   "discover.add": "যোগ করুন",
   "discover.none": "এই পরিসরে কোনো SNMP ডিভাইস সাড়া দেয়নি।",
   "discover.nameFor": "{host}-এর ডিভাইসের নাম:",
-  "discover.added": "ডিভাইস {name} যোগ হয়েছে।"
+  "discover.added": "ডিভাইস {name} যোগ হয়েছে।",
+  "login.signedInShort": "অ্যাডমিন",
+  "login.signInShort": "সাইন ইন"
 }
