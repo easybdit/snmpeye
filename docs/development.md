@@ -1,0 +1,72 @@
+# Development
+
+## Layout
+
+    snmpeye/
+      snmp.py        net-snmp wrapper (snmpget, snmpwalk)
+      config.py      TOML loading and validation
+      collector.py   background polling, Sample and TargetResult types
+      exporter.py    Prometheus text output
+      alerts.py      rules, state changes, notifiers
+      server.py      HTTP server: /metrics, /api/..., /api/ingest
+      agent.py       host agent (reads /proc, pushes to the server)
+      cli.py         command line: check, serve, agent
+    ui/              static web page (no build step)
+    tests/           unit and HTTP tests (standard library unittest)
+    deploy/          production files for one server
+    docker/          container config, Prometheus and Grafana provisioning
+    packaging/       Debian and RPM packaging
+    scripts/         build-deb.sh
+
+The server code uses only the Python standard library. Please keep it that way unless there is a strong reason to change it.
+
+## Run the tests
+
+    python3 -m unittest discover -s tests -v
+
+The tests replace `snmpget` and `snmpwalk` with small scripts, so no device is needed. The HTTP tests start a real server on a free port.
+
+## Adding a metric from a device
+
+Nothing in the code changes. Add a `[[target.metric]]` block to the config. See [SNMP devices](snmp-devices.md).
+
+Adding a metric the agent sends:
+
+1. Add the value to `agent.collect()` in `snmpeye/agent.py`.
+2. Add a test for it in `tests/test_snmpeye.py`.
+3. Document it in [Metrics](metrics.md).
+
+## Adding an alert notifier
+
+1. Add a class with a `send(event)` method in `snmpeye/alerts.py`. Use `_post_json` for HTTP services.
+2. Add a branch to `build_notifier()`. Read secrets with `secret("key")` so they come from the environment.
+3. Add tests in `tests/test_alerts.py`.
+4. Document it in [Alerts](alerts.md).
+
+## Adding a language to the UI
+
+See [ui/README.md](../ui/README.md#adding-a-language). The tests check that every key exists in every language.
+
+## UI checks without a browser
+
+If Node.js is available, check the JavaScript syntax:
+
+    node --check ui/app.js ui/i18n.js ui/config.js
+
+For a full UI test without a browser, load `ui/index.html` with `jsdom` and a mocked `fetch`. This is how the UI was checked during development.
+
+## Before you open a pull request
+
+- The tests pass.
+- `CHANGELOG.md` has a line under "Unreleased".
+- Docs are updated for any setting or endpoint you change.
+- No secrets, real IP addresses or customer data are in the commit.
+
+See [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Packaging
+
+    scripts/build-deb.sh          # dist/snmpeye_<version>_all.deb
+    docker compose build          # image snmpeye:<version>
+
+The RPM build uses `packaging/nfpm.yaml` with nfpm. It has not been tested on Fedora or RHEL yet.

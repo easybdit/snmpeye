@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Documentation
+- Full documentation in `docs/`: getting started, configuration, SNMP devices, host agent, alerts, metrics, HTTP API, troubleshooting and development.
+
 ### Security
 - Production nginx: HTTPS only with HTTP redirect, TLS 1.2 and 1.3, HSTS, CSP, `X-Frame-Options: DENY`, `nosniff`, strict referrer, COOP/CORP, `server_tokens off`.
 - Login (bcrypt basic auth) for the whole site and `/metrics`. Agents keep their own token on `/api/ingest`.

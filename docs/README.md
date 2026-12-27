@@ -1,0 +1,17 @@
+# SNMPeye documentation
+
+| Guide | For | What it covers |
+|---|---|---|
+| [Getting started](getting-started.md) | everyone | Install, first run, first device |
+| [Configuration](configuration.md) | operators | Every setting in `snmpeye.toml` |
+| [SNMP devices](snmp-devices.md) | network engineers | SNMP v2c and v3 setup, common OIDs, examples |
+| [Host agent](agent.md) | Linux admins | Installing the push agent on hosts |
+| [Alerts](alerts.md) | operators | Rules, severities, notifiers (webhook, Slack, Telegram, email) |
+| [Metrics](metrics.md) | Prometheus and Grafana users | Metric names, labels, example queries |
+| [HTTP API](api.md) | developers | Endpoints, payloads, responses |
+| [Web UI](../ui/README.md) | everyone | The status page, languages, adding a language |
+| [Production deployment](../deploy/README.md) | server admins | HTTPS, login, firewall, fail2ban, updates |
+| [Troubleshooting](troubleshooting.md) | everyone | Common errors and how to fix them |
+| [Development](development.md) | contributors | Tests, layout, how to add a metric or a language |
+
+Other files: [README](../README.md), [PLAN](../PLAN.md), [CHANGELOG](../CHANGELOG.md), [CONTRIBUTING](../CONTRIBUTING.md), [SECURITY](../SECURITY.md).

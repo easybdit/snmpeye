@@ -83,6 +83,10 @@ Notifier types: `webhook`, `slack`, `telegram`, `email`. See the examples for al
 | `snmpeye_host_memory_total_bytes`, `_memory_available_bytes` | agent | `host` |
 | `snmpeye_host_disk_total_bytes`, `_disk_used_bytes`, `_disk_available_bytes` | agent | `host` |
 
+## Documentation
+
+Full guides are in [docs/](docs/): getting started, configuration, SNMP devices, host agent, alerts, metrics, HTTP API, troubleshooting and development.
+
 ## Languages and time zones
 
 - The UI detects the browser language and offers a picker. English is the default.
