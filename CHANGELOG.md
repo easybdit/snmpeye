@@ -22,6 +22,14 @@ All notable changes are listed here. The format follows Keep a Changelog.
 ### Changed
 - The web UI is rewritten in Vue 3 with Tailwind CSS. The source is in `webui/`, and the built files in `ui/` are served by the server. Users need no Node.js; only developers who change the UI run the build.
 
+### Security
+- Docker image: pip is upgraded in the base image, which clears five published pip advisories (Grype scan, 2026-12-27).
+- Docker image: 17 Debian 13 base-package CVEs are still open (util-linux, systemd, glibc, ncurses, perl, sqlite, net-snmp, and others). Debian has not shipped fixes for them to this image yet, so Trivy, Grype and debsecan all report them. The only net-snmp entry, CVE-2026-89147, is an snmpd (agent) denial of service; the image contains the client tools only. The image is rebuilt and rescanned after each Debian security update.
+- Python: no open advisory for any installed Python package, and none in the SNMPeye code (standard library only). The Python 3.12 interpreter in the base image still has some Medium and Low CVEs with no fix yet. The optional PyMySQL extra is not in the image.
+
+### Known issues
+- `snmpeye init` writes `listen_host = "127.0.0.1"`. Inside a container that is unreachable from the host, so use `0.0.0.0` in the config for `docker run` (the compose file already does this).
+
 ### Fixed
 - Graphs with only a few points (a new agent or device) show every value as a dot and the latest value, so the data is visible at once.
 
