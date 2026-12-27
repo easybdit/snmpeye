@@ -230,5 +230,10 @@
   "preset.create": "Save preset",
   "preset.created": "Preset saved.",
   "preset.builtin": "built-in",
-  "preset.confirmDelete": "Delete preset {name}?"
+  "preset.confirmDelete": "Delete preset {name}?",
+  "topology.title": "Network topology",
+  "topology.intro": "Devices and the links between them, from LLDP neighbours. Refreshes every minute.",
+  "topology.none": "No devices yet",
+  "topology.noLinks": "No neighbours found. Enable LLDP on your devices to see links.",
+  "topology.unknown": "unknown neighbour"
 }

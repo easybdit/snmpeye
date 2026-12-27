@@ -71,6 +71,14 @@ def cmd_serve(args: argparse.Namespace) -> int:
                 logging.getLogger("snmpeye.alerts").exception("alert cycle failed")
 
     threading.Thread(target=alert_loop, name="snmpeye-alerts", daemon=True).start()
+    # LLDP neighbours for the topology map: walked every 5 minutes, off the request path.
+    from .topology_cache import run_loop as topology_loop
+
+    def provider_targets():
+        return list(provider()) if provider is not None else list(conf.targets)
+
+    threading.Thread(target=topology_loop, args=(stop, httpd.topology, provider_targets, 300.0),
+                     name="snmpeye-topology", daemon=True).start()
     host, port = httpd.server_address[:2]
     logging.getLogger("snmpeye").info(
         "listening on %s:%s, %d targets, %d alert rules", host, port, len(conf.targets), len(conf.alerts))

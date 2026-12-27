@@ -230,5 +230,10 @@
   "preset.create": "প্রিসেট সংরক্ষণ",
   "preset.created": "প্রিসেট সংরক্ষিত হয়েছে।",
   "preset.builtin": "built-in",
-  "preset.confirmDelete": "প্রিসেট {name} মুছবেন?"
+  "preset.confirmDelete": "প্রিসেট {name} মুছবেন?",
+  "topology.title": "নেটওয়ার্ক টোপোলজি",
+  "topology.intro": "ডিভাইস এবং LLDP প্রতিবেশীদের মধ্যকার সংযোগ। প্রতি মিনিটে আপডেট হয়।",
+  "topology.none": "এখনও কোনো ডিভাইস নেই",
+  "topology.noLinks": "কোনো প্রতিবেশী পাওয়া যায়নি। সংযোগ দেখতে আপনার ডিভাইসে LLDP চালু করুন।",
+  "topology.unknown": "অজানা প্রতিবেশী"
 }

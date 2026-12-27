@@ -26,6 +26,7 @@ from .store import DeviceStore, StoreError, device_to_target
 from .discovery import DiscoveryBusy, DiscoveryError, DiscoveryManager
 from .inventory import build_inventory, inventory_summary
 from . import graph_presets
+from .topology_cache import TopologyCache
 from .reports import csv_filename, inventory_csv
 
 log = logging.getLogger("snmpeye.server")
@@ -125,10 +126,11 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                  history: History | None = None, ui_dir: Path | None = None,
                  devices: DeviceStore | None = None, admin_token: str = "",
                  sessions: authmod.Sessions | None = None, limiter: authmod.LoginLimiter | None = None,
-                 discovery: DiscoveryManager | None = None):
+                 discovery: DiscoveryManager | None = None, topology: TopologyCache | None = None):
     sessions = sessions or authmod.Sessions()
     limiter = limiter or authmod.LoginLimiter()
     discovery = discovery or DiscoveryManager()
+    topology = topology or TopologyCache()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "snmpeye"
@@ -689,6 +691,9 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                     self._json(200, {"active": alerts.active(), "history": alerts.history()})
             elif path == "/api/v1/history":
                 self._history(query)
+            elif path == "/api/v1/topology":
+                nodes = [{"name": r.name, "up": r.up} for r in collector.snapshot()]
+                self._json(200, topology.build(nodes))
             elif path == "/api/v1/inventory":
                 if devices is None:
                     return self._json(200, {"summary": inventory_summary([]), "devices": []})
@@ -791,15 +796,19 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
 
 
 def build_server(config: Config, collector: Collector, alerts=None,
-                 history: History | None = None, devices: DeviceStore | None = None) -> ThreadingHTTPServer:
+                 history: History | None = None, devices: DeviceStore | None = None,
+                 topology_cache: TopologyCache | None = None) -> ThreadingHTTPServer:
+    topology_cache = topology_cache or TopologyCache()
     store = AgentStore(config.server.agent_tokens, history, devices)
     stale_after = max(300.0, config.server.interval * 5)
     ui_dir = find_ui_dir(config.server.ui_dir) if config.server.serve_ui else None
     handler = make_handler(collector, store, stale_after, alerts, history, ui_dir,
                            devices, config.server.admin_token,
-                           discovery=DiscoveryManager(allowed_networks=config.server.discovery_networks))
+                           discovery=DiscoveryManager(allowed_networks=config.server.discovery_networks),
+                           topology=topology_cache)
     httpd = ThreadingHTTPServer((config.server.listen_host, config.server.listen_port), handler)
     httpd.daemon_threads = True
     httpd.store = store  # the alert loop reads agent values from here
+    httpd.topology = topology_cache
     httpd.stale_after = stale_after
     return httpd

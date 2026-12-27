@@ -5,6 +5,7 @@ import { t } from "../lib/i18n.js";
 import { ago, localTime } from "../lib/format.js";
 import StatusPill from "../components/StatusPill.vue";
 import KpiCard from "../components/KpiCard.vue";
+import TopologyMap from "../components/TopologyMap.vue";
 import PageHeader from "../components/PageHeader.vue";
 
 const search = ref("");
@@ -37,6 +38,12 @@ const diskUsed = (m) => (m.disk_used_bytes != null && m.disk_total_bytes ? Math.
       <KpiCard :label="t('section.alerts')" :value="firing" :detail="t('state.firing')" :tone="firing ? 'bad' : 'idle'" />
       <KpiCard :label="t('section.health')" :value="`${checksOk} / ${checksTotal}`" :detail="t('health.noPoll')" :tone="checksOk === checksTotal ? 'ok' : 'warn'" />
     </div>
+
+    <section class="card">
+      <h2 class="mb-3 text-base font-semibold">{{ t("topology.title") }}</h2>
+      <p class="mb-4 text-sm text-slate-500">{{ t("topology.intro") }}</p>
+      <TopologyMap />
+    </section>
 
     <section class="card">
       <h2 class="mb-4 text-base font-semibold">{{ t("section.health") }}</h2>
