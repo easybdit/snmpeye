@@ -27,6 +27,14 @@ Run `sudo deploy/install.sh` as described below. It is safe to run again.
        curl -I https://snmpeye.easyiterp.com/healthz     # 200, with the security headers
        curl -I https://snmpeye.easyiterp.com/            # 401 without the login
 
+## One-command finish (recommended)
+
+After the first `git clone`, this single script does steps 1 to 7 above, except the login and certificate:
+
+    cd ~/snmpeye-src && sudo deploy/finish-setup.sh
+
+It installs the code, asks you to type the admin token (hidden), turns on the device database, restarts SNMPeye and prints the System check. It never prints secrets, and it is safe to run again.
+
 ## What is protected
 
 | Layer | Setting |
