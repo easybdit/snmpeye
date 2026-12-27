@@ -13,6 +13,7 @@
 | [HTTP API](api.md) | developers | Endpoints, payloads, responses |
 | [Web UI](../ui/README.md) | everyone | The status page, languages, adding a language |
 | [Production deployment](../deploy/README.md) | server admins | HTTPS, login, firewall, fail2ban, updates |
+| [Database](database.md) | server admins | SQLite or MariaDB, setup and backups |
 | [Troubleshooting](troubleshooting.md) | everyone | Common errors and how to fix them |
 | [Development](development.md) | contributors | Tests, layout, how to add a metric or a language |
 

@@ -43,13 +43,17 @@ def cmd_serve(args: argparse.Namespace) -> int:
     from .history import History
 
     manager = alert_mod.build_manager(conf.alerts, conf.notifiers, os.environ.get)
-    from .store import DeviceStore
+    from .store import DeviceStore, StoreError
 
     history = History(max_points=conf.server.history_points)
     devices = None
     provider = None
     if conf.server.database:
-        devices = DeviceStore(conf.server.database, reserved_names={t.name for t in conf.targets})
+        try:
+            devices = DeviceStore(conf.server.database, reserved_names={t.name for t in conf.targets})
+        except StoreError as exc:
+            print(f"database error: {exc}", file=sys.stderr)
+            return 2
 
         def provider():
             # config-file targets first, then the enabled devices from the database

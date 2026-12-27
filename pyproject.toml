@@ -11,6 +11,10 @@ license = { text = "GPL-3.0-or-later" }
 requires-python = ">=3.11"
 dependencies = []
 
+[project.optional-dependencies]
+# Only needed when the database is MariaDB or MySQL: pip install "snmpeye[mysql]"
+mysql = ["PyMySQL>=1.1"]
+
 [project.scripts]
 snmpeye = "snmpeye.cli:main"
 

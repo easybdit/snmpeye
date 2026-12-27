@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- MariaDB and MySQL support for the device database (optional, `pip install "snmpeye[mysql]"`). Set `database = "env:SNMPEYE_DATABASE_URL"`. SQLite stays the default and existing SQLite data is unchanged.
+
 ### Changed
 - The web UI is rewritten in Vue 3 with Tailwind CSS. The source is in `webui/`, and the built files in `ui/` are served by the server. Users need no Node.js; only developers who change the UI run the build.
 

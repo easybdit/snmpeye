@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sqlite3
+from urllib.parse import unquote, urlsplit
 import threading
 import time
 from typing import Any
@@ -68,6 +69,39 @@ CREATE TABLE IF NOT EXISTS settings (
     value TEXT NOT NULL
 );
 """
+
+MYSQL_SCHEMA = [
+    """CREATE TABLE IF NOT EXISTS devices (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(63) NOT NULL UNIQUE,
+        host VARCHAR(253) NOT NULL,
+        version VARCHAR(4) NOT NULL DEFAULT '2c',
+        port INT NOT NULL DEFAULT 161,
+        community VARCHAR(128) NOT NULL DEFAULT '',
+        profile VARCHAR(63) NOT NULL DEFAULT '',
+        metrics LONGTEXT NOT NULL,
+        timeout DOUBLE NOT NULL DEFAULT 2.0,
+        retries INT NOT NULL DEFAULT 1,
+        enabled TINYINT NOT NULL DEFAULT 1,
+        created_at BIGINT NOT NULL,
+        updated_at BIGINT NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS settings (
+        `key` VARCHAR(128) PRIMARY KEY,
+        value LONGTEXT NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS agents (
+        name VARCHAR(63) PRIMARY KEY,
+        token_hash VARCHAR(64) NOT NULL UNIQUE,
+        created_at BIGINT NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+    """CREATE TABLE IF NOT EXISTS templates (
+        name VARCHAR(63) PRIMARY KEY,
+        description VARCHAR(200) NOT NULL DEFAULT '',
+        metrics LONGTEXT NOT NULL,
+        created_at BIGINT NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+]
 
 FIELDS = ("host", "version", "port", "community", "profile", "metrics", "timeout", "retries", "enabled")
 
@@ -155,7 +189,7 @@ def _metric_dict(m: MetricSpec) -> dict[str, Any]:
     return {"name": m.name, "oid": m.oid, "type": m.type, "scale": m.scale, "walk": m.walk, "label": m.label}
 
 
-def _row_to_device(row: sqlite3.Row, *, reveal: bool = False) -> dict[str, Any]:
+def _row_to_device(row: Any, *, reveal: bool = False) -> dict[str, Any]:
     device = {
         "name": row["name"],
         "host": row["host"],
@@ -187,21 +221,101 @@ def device_to_target(device: dict[str, Any], templates: dict[str, list[dict]] | 
     return TargetSpec(name=device["name"], snmp=snmp, metrics=metrics)
 
 
+def resolve_database(target: str) -> str:
+    """A database target is a SQLite file path, a mysql:// (or mariadb://) URL, or env:NAME.
+
+    env:NAME reads the URL from an environment variable, so the password is never in the config file.
+    """
+    if target.startswith("env:"):
+        name = target[4:]
+        value = os.environ.get(name, "")
+        if not value:
+            raise StoreError(f"database: environment variable {name} is not set")
+        return value
+    return target
+
+
+class _Database:
+    """One small layer over SQLite and MariaDB, so DeviceStore's code is the same for both.
+
+    The only differences handled here: the placeholder style (? versus %s), the
+    upsert and insert-ignore syntax, the table definitions, and the error classes.
+    """
+
+    def __init__(self, target: str):
+        self.target = target
+        if target.startswith(("mysql://", "mariadb://")):
+            self.dialect = "mysql"
+            try:
+                import pymysql
+                from pymysql.cursors import DictCursor
+            except ImportError as exc:
+                raise StoreError("MariaDB needs the PyMySQL package: pip install 'snmpeye[mysql]'") from exc
+            u = urlsplit(target)
+            self._conn = pymysql.connect(
+                host=u.hostname or "127.0.0.1", port=u.port or 3306,
+                user=unquote(u.username or ""), password=unquote(u.password or ""),
+                database=unquote((u.path or "/").lstrip("/")), charset="utf8mb4",
+                autocommit=False, cursorclass=DictCursor, connect_timeout=10,
+            )
+            self.IntegrityError = pymysql.err.IntegrityError
+            self.key = "`key`"
+            self.upsert_setting = ("INSERT INTO settings (`key`, value) VALUES (?, ?)"
+                                   " ON DUPLICATE KEY UPDATE value = VALUES(value)")
+            self.insert_ignore = "INSERT IGNORE INTO"
+            self.schema = MYSQL_SCHEMA
+        else:
+            self.dialect = "sqlite"
+            path = target
+            directory = os.path.dirname(os.path.abspath(path))
+            os.makedirs(directory, exist_ok=True)
+            if not os.path.exists(path):
+                # Create the file private to the owner before SQLite writes secrets into it.
+                os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
+            self._conn = sqlite3.connect(path, check_same_thread=False, timeout=10)
+            self._conn.row_factory = sqlite3.Row
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self.IntegrityError = sqlite3.IntegrityError
+            self.key = "key"
+            self.upsert_setting = ("INSERT INTO settings (key, value) VALUES (?, ?)"
+                                   " ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+            self.insert_ignore = "INSERT OR IGNORE INTO"
+            self.schema = [SCHEMA, SETTINGS_SCHEMA, AGENTS_SCHEMA, TEMPLATES_SCHEMA]
+        self._create_tables()
+        self.commit()
+
+    def _create_tables(self) -> None:
+        if self.dialect == "sqlite":
+            self._conn.executescript("".join(self.schema))
+        else:
+            for statement in self.schema:
+                self.execute(statement)
+
+    def execute(self, sql: str, params: tuple = ()):
+        """Run one statement and return a cursor (fetchone, fetchall and rowcount work on both)."""
+        if self.dialect == "mysql":
+            cur = self._conn.cursor()
+            cur.execute(sql.replace("?", "%s"), params)
+            return cur
+        return self._conn.execute(sql, params)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def close(self) -> None:
+        self._conn.close()
+
+
 class DeviceStore:
     def __init__(self, path: str, reserved_names: set[str] = frozenset()):
         self.path = path
         self.reserved = set(reserved_names)
         self._lock = threading.Lock()
-        directory = os.path.dirname(os.path.abspath(path))
-        os.makedirs(directory, exist_ok=True)
-        if not os.path.exists(path):
-            # Create the file private to the owner before SQLite writes secrets into it.
-            os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
-        self._db = sqlite3.connect(path, check_same_thread=False, timeout=10)
-        self._db.row_factory = sqlite3.Row
-        self._db.execute("PRAGMA journal_mode=WAL")
-        self._db.executescript(SCHEMA + SETTINGS_SCHEMA + AGENTS_SCHEMA + TEMPLATES_SCHEMA)
-        self._db.commit()
+        self._db = _Database(resolve_database(path))
+
+    @property
+    def dialect(self) -> str:
+        return self._db.dialect
 
     def close(self) -> None:
         with self._lock:
@@ -230,7 +344,7 @@ class DeviceStore:
                 self._db.execute("INSERT INTO agents (name, token_hash, created_at) VALUES (?,?,?)",
                                  (name, self._token_hash(token), int(time.time())))
                 self._db.commit()
-            except sqlite3.IntegrityError:
+            except self._db.IntegrityError:
                 raise StoreError(f"name: an agent named {name!r} already exists")
         return token
 
@@ -251,19 +365,18 @@ class DeviceStore:
 
     def get_setting(self, key: str) -> str | None:
         with self._lock:
-            row = self._db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+            row = self._db.execute(f"SELECT value FROM settings WHERE {self._db.key} = ?", (key,)).fetchone()
         return row["value"] if row else None
 
     def set_setting(self, key: str, value: str) -> None:
         with self._lock:
-            self._db.execute("INSERT INTO settings (key, value) VALUES (?, ?)"
-                             " ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+            self._db.execute(self._db.upsert_setting, (key, value))
             self._db.commit()
 
     def set_setting_if_absent(self, key: str, value: str) -> bool:
         """Store a value only when the key is not set yet. Returns True when it was stored."""
         with self._lock:
-            cur = self._db.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (key, value))
+            cur = self._db.execute(f"{self._db.insert_ignore} settings ({self._db.key}, value) VALUES (?, ?)", (key, value))
             self._db.commit()
         return cur.rowcount == 1
 
@@ -318,13 +431,13 @@ class DeviceStore:
                 self._db.execute("INSERT INTO templates (name, description, metrics, created_at) VALUES (?,?,?,?)",
                                  (name, description, json.dumps(metrics), int(time.time())))
                 self._db.commit()
-            except sqlite3.IntegrityError:
+            except self._db.IntegrityError:
                 raise StoreError(f"name: template {name!r} already exists")
         return {"name": name, "description": description, "metrics": metrics}
 
     def delete_template(self, name: str) -> bool:
         with self._lock:
-            used = self._db.execute("SELECT COUNT(*) FROM devices WHERE profile = ?", (name,)).fetchone()[0]
+            used = self._db.execute("SELECT COUNT(*) AS n FROM devices WHERE profile = ?", (name,)).fetchone()["n"]
             if used:
                 raise StoreError(f"template {name!r} is used by {used} device(s); change those devices first")
             cur = self._db.execute("DELETE FROM templates WHERE name = ?", (name,))
@@ -346,7 +459,7 @@ class DeviceStore:
                      int(clean["enabled"]), now, now),
                 )
                 self._db.commit()
-            except sqlite3.IntegrityError:
+            except self._db.IntegrityError:
                 raise StoreError(f"name: {clean['name']!r} already exists")
         return self.get(clean["name"])  # type: ignore[return-value]
 

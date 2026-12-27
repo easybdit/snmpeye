@@ -21,6 +21,7 @@ The file has these sections:
 | `listen_port` | `9810` | Port for `/metrics`, `/api/...` and `/healthz`. |
 | `interval` | `60` | Seconds between SNMP polls and alert checks. Minimum 5. |
 | `workers` | `8` | Devices polled in parallel. |
+| `database` | empty | Where devices, the admin password hash, agents and templates are stored. A file path (SQLite), `env:NAME` (a MariaDB URL read from that environment variable) or a `mysql://` URL. See [Database](database.md). |
 | `history_points` | `360` | Values kept per series for the built-in graphs. 360 at a 60 s interval is 6 hours. |
 | `serve_ui` | `true` | Serve the web UI at `/`. Set `false` when another web server serves it. |
 | `ui_dir` | auto | Folder with the UI files. Empty means: the `ui/` folder of a source checkout, or `/usr/share/snmpeye/ui` for the package. |
