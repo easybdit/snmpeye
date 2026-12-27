@@ -188,6 +188,14 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             morsel = jar.get("snmpeye_session")
             return morsel.value if morsel else ""
 
+        def _session_ok(self) -> bool:
+            """A session counts only if it started after the last password change."""
+            floor = 0.0
+            if devices is not None:
+                raw = devices.get_setting("password_changed_at")
+                floor = float(raw) if raw else 0.0
+            return sessions.valid(self._session_id(), not_before=floor)
+
         def _needs_setup(self) -> bool:
             return devices is not None and devices.get_setting("admin_password_hash") is None and not admin_token
 
@@ -202,7 +210,7 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             token = auth_header[7:] if auth_header.startswith("Bearer ") else ""
             if admin_token and token and hmac.compare_digest(token.encode(), admin_token.encode()):
                 return None
-            if sessions.valid(self._session_id()):
+            if self._session_ok():
                 if self.headers.get("X-Requested-With", "") != "snmpeye":
                     return 403, {"error": "missing X-Requested-With header"}
                 return None
@@ -218,7 +226,7 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             address = self.client_address[0]
             if method == "GET" and path == "/api/v1/setup":
                 return self._json(200, {"needs_setup": self._needs_setup(), "database": devices is not None,
-                                        "signed_in": sessions.valid(self._session_id())})
+                                        "signed_in": self._session_ok()})
             if method == "POST" and path == "/api/v1/setup":
                 if not self._needs_setup():
                     return self._json(409, {"error": "setup is already done"})
@@ -233,8 +241,11 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                     return self._json(422, {"error": problem})
                 if not devices.set_setting_if_absent("admin_password_hash", authmod.hash_password(password)):
                     return self._json(409, {"error": "setup is already done"})
+                code = authmod.generate_recovery_code()
+                devices.set_setting("recovery_hash", authmod.hash_password(authmod.normalize_recovery_code(code)))
                 sid = sessions.create()
-                return self._json_cookie(201, {"ok": True}, self._cookie_header(sid, authmod.SESSION_SECONDS))
+                return self._json_cookie(201, {"ok": True, "recovery_code": code},
+                                         self._cookie_header(sid, authmod.SESSION_SECONDS))
             if method == "POST" and path == "/api/v1/login":
                 if limiter.blocked(address):
                     return self._json(429, {"error": "too many failed attempts; wait 5 minutes"})
@@ -250,6 +261,36 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 limiter.succeeded(address)
                 sid = sessions.create()
                 return self._json_cookie(200, {"ok": True}, self._cookie_header(sid, authmod.SESSION_SECONDS))
+            if method == "POST" and path == "/api/v1/recover":
+                if devices is None:
+                    return self._json(404, {"error": "the database is not configured"})
+                key = "recover:" + address
+                if limiter.blocked(key):
+                    return self._json(429, {"error": "too many failed attempts; wait 5 minutes"})
+                try:
+                    body = self._read_json()
+                except StoreError as exc:
+                    return self._json(422, {"error": str(exc)})
+                if not isinstance(body, dict):
+                    return self._json(422, {"error": "send code, password and confirm"})
+                stored = devices.get_setting("recovery_hash")
+                code = authmod.normalize_recovery_code(str(body.get("code", "")))
+                if not stored or len(code) != 20 or not authmod.verify_password(code, stored):
+                    limiter.failed(key)
+                    return self._json(401, {"error": "the recovery code is wrong"})
+                password = str(body.get("password", ""))
+                problem = authmod.check_new_password(password, str(body.get("confirm", "")))
+                if problem:
+                    return self._json(422, {"error": problem})
+                limiter.succeeded(key)
+                new_code = authmod.generate_recovery_code()
+                devices.set_setting("admin_password_hash", authmod.hash_password(password))
+                devices.set_setting("recovery_hash", authmod.hash_password(authmod.normalize_recovery_code(new_code)))
+                devices.set_setting("password_changed_at", repr(time.time()))
+                sessions.revoke_all()
+                sid = sessions.create()
+                return self._json_cookie(200, {"ok": True, "recovery_code": new_code},
+                                         self._cookie_header(sid, authmod.SESSION_SECONDS))
             if method == "POST" and path == "/api/v1/logout":
                 sessions.revoke(self._session_id())
                 return self._json_cookie(200, {"ok": True}, self._cookie_header("", 0))
@@ -416,7 +457,7 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
 
         def do_POST(self):  # noqa: N802
             path = urlsplit(self.path).path
-            if path in ("/api/v1/setup", "/api/v1/login", "/api/v1/logout"):
+            if path in ("/api/v1/setup", "/api/v1/login", "/api/v1/logout", "/api/v1/recover"):
                 return self._auth_route("POST", path)
             if path.startswith("/api/v1/devices"):
                 return self._device_route("POST", path)

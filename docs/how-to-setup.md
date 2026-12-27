@@ -181,6 +181,9 @@ Repeat Steps 5 and 6 on the server's address. Each team member logs in with the 
 - **Change a device:** Devices → click the name → edit → Save. Leave the community field empty to keep the current one.
 - **Stop polling a device without deleting it:** untick **Polling enabled** and Save.
 - **Delete a device:** click the name → **Delete**. Its history stays in memory until it expires.
+- **Forgot the admin password?** Two ways:
+  - On the sign-in box, click **Forgot password?**, enter your recovery code (shown once at setup) and a new password. All current sign-ins end.
+  - On the server, as the service user: `sudo -u snmpeye snmpeye reset-admin -c /etc/snmpeye/snmpeye.toml`. It asks for the new password and prints a new recovery code.
 - **Lock changes:** Devices → **Lock**. The token is removed from this browser tab.
 
 ## Part 4: Using the API instead of the UI

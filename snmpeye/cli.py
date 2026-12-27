@@ -81,6 +81,38 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_reset_admin(args: argparse.Namespace) -> int:
+    """Set a new admin password from the server terminal. Ends every existing sign-in."""
+    import getpass
+    import time
+
+    from . import auth as authmod
+    from .store import DeviceStore
+
+    conf = cfg.load(args.config)
+    if not conf.server.database:
+        print("error: [server] database is not set in the config file", file=sys.stderr)
+        return 2
+    password = getpass.getpass("New admin password: ")
+    confirm = getpass.getpass("Type it again: ")
+    problem = authmod.check_new_password(password, confirm)
+    if problem:
+        print(f"error: {problem}", file=sys.stderr)
+        return 1
+    store = DeviceStore(conf.server.database)
+    try:
+        store.set_setting("admin_password_hash", authmod.hash_password(password))
+        code = authmod.generate_recovery_code()
+        store.set_setting("recovery_hash", authmod.hash_password(authmod.normalize_recovery_code(code)))
+        store.set_setting("password_changed_at", repr(time.time()))
+    finally:
+        store.close()
+    print("Admin password changed. Every existing sign-in has ended.")
+    print("New recovery code (shown once, save it now):")
+    print("  " + code)
+    return 0
+
+
 def cmd_profiles(args: argparse.Namespace) -> int:
     from . import profiles
 
@@ -120,6 +152,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("serve", help="run the collector and HTTP server")
     p.add_argument("-c", "--config", required=True)
     p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("reset-admin", help="set a new admin password (run on the server)")
+    p.add_argument("-c", "--config", required=True)
+    p.set_defaults(func=cmd_reset_admin)
 
     p = sub.add_parser("profiles", help="list ready-made device profiles")
     p.set_defaults(func=cmd_profiles)

@@ -5,6 +5,9 @@ All notable changes are listed here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Admin password recovery: a recovery code is shown once at setup; "Forgot password?" on the sign-in box resets the password with it. The code is single-use and replaced after each reset.
+- `snmpeye reset-admin -c <config>`: set a new admin password from the server terminal.
+- A password change ends every existing sign-in.
 - Setup wizard polish: three-step progress, responsive layout, password generator (20 characters from the browser's secure random source, shown once with copy), show-password option, 12-character minimum.
 - Fixed: the wizard skipped its welcome step when the database was already working, and the setup state now loads before any other data.
 - First-run setup wizard in the UI: check the database, create the admin password in the browser (stored only as a PBKDF2-SHA256 hash), then add the first device.

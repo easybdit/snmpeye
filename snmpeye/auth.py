@@ -50,13 +50,31 @@ def check_new_password(password: str, confirm: str) -> str:
     return ""
 
 
+RECOVERY_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0, O, 1, I, L
+
+
+def generate_recovery_code() -> str:
+    """A 20-character code shown once, in four groups: XXXXX-XXXXX-XXXXX-XXXXX."""
+    raw = "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(20))
+    return "-".join(raw[i:i + 5] for i in range(0, 20, 5))
+
+
+def normalize_recovery_code(code: str) -> str:
+    """Accept the code with or without dashes, spaces or lower case."""
+    return "".join(ch for ch in code.upper() if ch in RECOVERY_ALPHABET)
+
+
 class Sessions:
-    """In-memory session table. Only a hash of each session id is kept."""
+    """In-memory session table. Only a hash of each session id is kept.
+
+    Each session remembers when it was created, so a password reset can end every
+    session that started before it (see valid(..., not_before=...)).
+    """
 
     def __init__(self, lifetime: float = SESSION_SECONDS):
         self._lifetime = lifetime
         self._lock = threading.Lock()
-        self._sessions: dict[str, float] = {}  # sha256(id) -> expiry
+        self._sessions: dict[str, tuple[float, float]] = {}  # sha256(id) -> (created, expiry)
 
     @staticmethod
     def _key(session_id: str) -> str:
@@ -66,17 +84,23 @@ class Sessions:
         session_id = secrets.token_urlsafe(32)
         with self._lock:
             self._prune()
-            self._sessions[self._key(session_id)] = time.time() + self._lifetime
+            now = time.time()
+            self._sessions[self._key(session_id)] = (now, now + self._lifetime)
         return session_id
 
-    def valid(self, session_id: str) -> bool:
+    def valid(self, session_id: str, not_before: float = 0.0) -> bool:
         if not session_id:
             return False
         with self._lock:
-            expiry = self._sessions.get(self._key(session_id))
-            if expiry is None or expiry < time.time():
+            entry = self._sessions.get(self._key(session_id))
+            if entry is None:
                 return False
-            return True
+            created, expiry = entry
+            return expiry >= time.time() and created >= not_before
+
+    def revoke_all(self) -> None:
+        with self._lock:
+            self._sessions.clear()
 
     def revoke(self, session_id: str) -> None:
         with self._lock:
@@ -84,7 +108,7 @@ class Sessions:
 
     def _prune(self) -> None:
         now = time.time()
-        for key in [k for k, exp in self._sessions.items() if exp < now]:
+        for key in [k for k, (_, exp) in self._sessions.items() if exp < now]:
             del self._sessions[key]
 
 

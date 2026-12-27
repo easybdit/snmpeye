@@ -138,5 +138,15 @@
   "wizard.show": "Show password",
   "wizard.gen.copy": "Copy",
   "wizard.gen.copied": "Copied",
-  "wizard.gen.note": "Save it now in a password manager. It is not shown again."
+  "wizard.gen.note": "Save it now in a password manager. It is not shown again.",
+  "recovery.title": "Save your recovery code",
+  "recovery.text": "If you forget the admin password, this code sets a new one. It is shown only now.",
+  "recovery.note": "Keep it in a password manager or a safe place. Anyone with this code can reset the admin password.",
+  "recovery.saved": "I have saved it",
+  "login.forgot": "Forgot password?",
+  "recover.title": "Reset admin password",
+  "recover.text": "Enter the recovery code and a new password. All current sign-ins end, and you get a new recovery code.",
+  "recover.code": "Recovery code",
+  "recover.submit": "Reset password",
+  "recover.wrong": "The recovery code is wrong."
 }

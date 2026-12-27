@@ -13,7 +13,7 @@
   const RANGE_KEYS = { "1h": "range.1h", "6h": "range.6h", "24h": "range.24h" };
   const COUNTER_HINT = /octets|errors|packets|discards/;
 
-  const state = { targets: [], agents: [], alerts: { active: [], history: [] }, status: null, setup: null, signedIn: false, range: "1h", search: "", onlyDown: false };
+  const state = { targets: [], agents: [], alerts: { active: [], history: [] }, status: null, setup: null, signedIn: false, recoveryCode: null, recoverOpen: false, range: "1h", search: "", onlyDown: false };
   let lastRoute = "";
 
   function esc(text) {
@@ -291,15 +291,47 @@
       '<a class="ghost-link" href="#/devices">' + esc(t("form.cancel")) + "</a></div></form>";
   }
 
+  // Shown once after setup or a reset. The code is kept only in this page's memory.
+  function recoveryBox() {
+    if (!state.recoveryCode) return "";
+    return '<section class="card recovery"><h3>' + esc(t("recovery.title")) + '</h3><p class="muted">' + esc(t("recovery.text")) + "</p>" +
+      '<div class="wiz-generated"><code id="recovery-code">' + esc(state.recoveryCode) + "</code>" +
+      '<button type="button" class="ghost" id="recovery-copy">' + esc(t("wizard.gen.copy")) + "</button>" +
+      '<p class="wiz-note">' + esc(t("recovery.note")) + "</p></div>" +
+      '<button type="button" class="primary" id="recovery-saved">' + esc(t("recovery.saved")) + "</button></section>";
+  }
+
+  function bindRecoveryBox() {
+    const copy = $("recovery-copy");
+    if (copy) copy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(state.recoveryCode); copy.textContent = t("wizard.gen.copied"); } catch (_) { /* manual copy */ }
+    });
+    const saved = $("recovery-saved");
+    if (saved) saved.addEventListener("click", () => { state.recoveryCode = null; route(true); });
+  }
+
   function adminBar() {
     if (isSignedIn()) {
       return '<div class="admin-bar"><span class="badge ok">' + esc(t("login.signedIn")) + '</span>' +
         '<button type="button" id="btn-logout" class="ghost">' + esc(t("login.signOut")) + "</button></div>";
     }
+    if (state.recoverOpen) {
+      return '<form id="recover-form" class="card recover-form" autocomplete="off"><h3>' + esc(t("recover.title")) + '</h3>' +
+        '<p class="muted">' + esc(t("recover.text")) + "</p>" +
+        '<div class="form-grid">' +
+        '<label><span>' + esc(t("recover.code")) + '</span><input name="code" required autocomplete="off" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"></label>' +
+        '<label><span>' + esc(t("wizard.password.label")) + '</span><input name="password" type="password" minlength="12" required autocomplete="new-password"></label>' +
+        '<label><span>' + esc(t("wizard.password.confirm")) + '</span><input name="confirm" type="password" minlength="12" required autocomplete="new-password"></label>' +
+        "</div>" +
+        '<div class="form-actions"><button type="submit" class="primary">' + esc(t("recover.submit")) + '</button>' +
+        '<button type="button" class="ghost" id="btn-recover-back">' + esc(t("form.cancel")) + '</button>' +
+        '<span id="recover-msg" class="card-error" hidden></span></div></form>';
+    }
     return '<form id="login-form" class="admin-bar login-bar" autocomplete="current-password">' +
       '<span>' + esc(t("login.needed")) + '</span>' +
       '<input name="password" type="password" required autocomplete="current-password" aria-label="' + esc(t("login.password")) + '" placeholder="' + esc(t("login.password")) + '">' +
       '<button type="submit" class="primary">' + esc(t("login.submit")) + "</button>" +
+      '<button type="button" class="ghost" id="btn-forgot">' + esc(t("login.forgot")) + "</button>" +
       '<span id="login-msg" class="card-error" hidden></span></form>';
   }
 
@@ -318,7 +350,7 @@
       : "";
     setView(
       '<div class="page-title"><h2>' + esc(t("devices.title")) + '</h2><a class="btn-primary" href="#/devices/new">' + esc(t("devices.add")) + "</a></div>" +
-      '<p class="muted">' + esc(t("devices.intro")) + "</p>" + adminBar() +
+      '<p class="muted">' + esc(t("devices.intro")) + "</p>" + recoveryBox() + adminBar() +
       '<div id="flash" class="flash" hidden></div>' +
       '<div class="grid">' + formHtml + '<section class="card-wide"><div class="table-wrap">' +
       table(["table.target", "table.host", "table.profile", "table.state"], rows, "devices.none", 4) + "</div></section></div>"
@@ -327,6 +359,28 @@
   }
 
   function bindDevicePage(current) {
+    bindRecoveryBox();
+    const forgot = $("btn-forgot");
+    if (forgot) forgot.addEventListener("click", () => { state.recoverOpen = true; route(true); });
+    const back = $("btn-recover-back");
+    if (back) back.addEventListener("click", () => { state.recoverOpen = false; route(true); });
+    const recover = $("recover-form");
+    if (recover) recover.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = $("recover-msg");
+      try {
+        const r = await callApi("POST", "/api/v1/recover", {
+          code: recover.elements.code.value, password: recover.elements.password.value, confirm: recover.elements.confirm.value,
+        });
+        state.signedIn = true;
+        state.recoverOpen = false;
+        state.recoveryCode = r.recovery_code;
+        route(true);
+      } catch (err) {
+        msg.hidden = false;
+        msg.textContent = err.status === 429 ? t("login.blocked") : err.status === 401 ? t("recover.wrong") : err.message;
+      }
+    });
     const loginForm = $("login-form");
     if (loginForm) loginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -444,7 +498,8 @@
         '<div class="form-actions"><button type="submit" class="primary">' + esc(t("wizard.password.create")) + '</button>' +
         '<span id="wiz-msg" class="card-error" hidden></span></div></form>';
     } else {
-      body = '<h3>' + esc(t("wizard.done.title")) + '</h3><p class="muted">' + esc(t("wizard.done.text")) + "</p>" +
+      body = (state.recoveryCode ? recoveryBox().replace('id="recovery-saved"', 'id="recovery-saved" data-wizard="1"') : "") +
+        '<h3>' + esc(t("wizard.done.title")) + '</h3><p class="muted">' + esc(t("wizard.done.text")) + "</p>" +
         '<div class="form-actions"><a class="btn-primary" href="#/devices/new">' + esc(t("wizard.done.addDevice")) + '</a>' +
         '<a class="ghost-link" href="#/">' + esc(t("wizard.done.overview")) + "</a></div>";
     }
@@ -456,6 +511,7 @@
       '<section class="card wizard"><p class="wiz-progress">' + esc(t("wizard.progress", { n: Math.min(current + 1, 3), total: 3 })) +
       '</p><ol class="steps" aria-label="' + esc(t("wizard.subtitle")) + '">' + bar + "</ol>" + body + "</section></div>");
 
+    bindRecoveryBox();
     const next = $("wiz-next");
     if (next) next.addEventListener("click", () => renderWizard(1));
     const retry = $("wiz-retry");
@@ -501,9 +557,10 @@
       if (password.length < 12) { msg.hidden = false; msg.textContent = t("wizard.password.short"); return; }
       if (password !== confirm) { msg.hidden = false; msg.textContent = t("wizard.password.mismatch"); return; }
       try {
-        await callApi("POST", "/api/v1/setup", { password, confirm });
+        const r = await callApi("POST", "/api/v1/setup", { password, confirm });
         state.signedIn = true;
         state.setup = { needs_setup: false, signed_in: true };
+        state.recoveryCode = r.recovery_code;
         renderWizard(2);
       } catch (err) {
         msg.hidden = false;

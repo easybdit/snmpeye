@@ -231,3 +231,8 @@ button:disabled { opacity: .55; cursor: wait; }
 .wiz-generated code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1rem; overflow-x: auto; word-break: break-all; }
 .wiz-generated button { justify-self: start; }
 .wiz-note { margin: 0; font-size: .85rem; color: var(--warn); }
+
+/* Recovery code and reset form */
+.recovery { border-color: var(--warn); margin-bottom: 1rem; display: grid; gap: .8rem; }
+.recovery .wiz-note { color: var(--warn); }
+.recover-form { display: grid; gap: .6rem; max-width: 560px; margin-bottom: 1rem; }
