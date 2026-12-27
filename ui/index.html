@@ -9,32 +9,60 @@
 <body>
 <header>
   <h1>SNMPeye</h1>
-  <span id="status" class="muted">connecting...</span>
+  <span id="status" class="muted" data-i18n="status.connecting"></span>
 </header>
 
 <main>
   <section>
-    <h2>Network devices (SNMP)</h2>
+    <h2 data-i18n="section.targets"></h2>
     <table id="targets">
-      <thead><tr><th>Target</th><th>State</th><th>Last poll</th><th>Details</th></tr></thead>
-      <tbody><tr><td colspan="4" class="muted">No data yet</td></tr></tbody>
+      <thead><tr>
+        <th data-i18n="table.target"></th><th data-i18n="table.state"></th>
+        <th data-i18n="table.lastPoll"></th><th data-i18n="table.details"></th>
+      </tr></thead>
+      <tbody></tbody>
     </table>
   </section>
 
   <section>
-    <h2>Hosts (agents)</h2>
+    <h2 data-i18n="section.agents"></h2>
     <table id="agents">
-      <thead><tr><th>Host</th><th>State</th><th>Last seen</th><th>Load 1m</th><th>Memory free</th><th>Disk used</th></tr></thead>
-      <tbody><tr><td colspan="6" class="muted">No data yet</td></tr></tbody>
+      <thead><tr>
+        <th data-i18n="table.host"></th><th data-i18n="table.state"></th>
+        <th data-i18n="table.lastSeen"></th><th data-i18n="table.load1"></th>
+        <th data-i18n="table.memoryFree"></th><th data-i18n="table.diskUsed"></th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2 data-i18n="section.alerts"></h2>
+    <table id="alerts">
+      <thead><tr>
+        <th data-i18n="table.when"></th><th data-i18n="table.rule"></th>
+        <th data-i18n="table.state"></th><th data-i18n="table.event"></th>
+      </tr></thead>
+      <tbody></tbody>
     </table>
   </section>
 </main>
 
 <footer class="muted">
-  API: <span id="api-base"></span> · refresh every <span id="refresh-sec"></span>s
+  <span data-i18n="footer.api"></span>: <span id="api-base"></span> ·
+  <span id="refresh-text"></span> ·
+  <span id="tz-text"></span> ·
+  <label>
+    <span data-i18n="footer.language"></span>:
+    <select id="lang-select" aria-label="Language">
+      <option value="en">English</option>
+      <option value="bn">বাংলা</option>
+    </select>
+  </label>
 </footer>
 
 <script src="config.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
