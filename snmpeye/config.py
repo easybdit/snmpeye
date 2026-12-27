@@ -1,0 +1,135 @@
+"""Load and validate the TOML configuration."""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, field
+
+from .snmp import SnmpTarget
+
+VALID_TYPES = {"gauge", "counter"}
+
+
+class ConfigError(Exception):
+    """The configuration file is missing a value or has a wrong value."""
+
+
+@dataclass(frozen=True)
+class MetricSpec:
+    name: str
+    oid: str
+    type: str = "gauge"
+    scale: float = 1.0
+    walk: bool = False  # True: one sample per row (for example per interface)
+    label: str = "index"  # label name used for walk rows
+
+
+@dataclass(frozen=True)
+class TargetSpec:
+    name: str
+    snmp: SnmpTarget
+    metrics: list[MetricSpec] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class ServerSpec:
+    listen_host: str = "127.0.0.1"
+    listen_port: int = 9810
+    interval: int = 60
+    workers: int = 8
+    agent_tokens: dict[str, str] = field(default_factory=dict)  # host name -> token
+
+
+@dataclass(frozen=True)
+class Config:
+    server: ServerSpec
+    targets: list[TargetSpec]
+
+
+def _secret(table: dict, key: str, env_key: str, where: str, default: str = "") -> str:
+    """Read a secret from the config, or from the environment named by env_key."""
+    if env_key in table:
+        env_name = table[env_key]
+        value = os.environ.get(env_name)
+        if value is None:
+            raise ConfigError(f"{where}: environment variable {env_name} is not set")
+        return value
+    return str(table.get(key, default))
+
+
+def _parse_metric(raw: dict, where: str) -> MetricSpec:
+    try:
+        name = str(raw["name"])
+        oid = str(raw["oid"]).strip(".")
+    except KeyError as exc:
+        raise ConfigError(f"{where}: metric needs 'name' and 'oid' ({exc})") from exc
+    mtype = str(raw.get("type", "gauge"))
+    if mtype not in VALID_TYPES:
+        raise ConfigError(f"{where}: type must be gauge or counter, got {mtype!r}")
+    return MetricSpec(
+        name=name,
+        oid=oid,
+        type=mtype,
+        scale=float(raw.get("scale", 1.0)),
+        walk=bool(raw.get("walk", False)),
+        label=str(raw.get("label", "index")),
+    )
+
+
+def _parse_target(raw: dict, index: int) -> TargetSpec:
+    where = f"target #{index + 1}"
+    try:
+        name = str(raw["name"])
+        host = str(raw["host"])
+    except KeyError as exc:
+        raise ConfigError(f"{where}: needs 'name' and 'host' ({exc})") from exc
+    where = f"target {name!r}"
+    version = str(raw.get("version", "2c"))
+    snmp = SnmpTarget(
+        host=host,
+        version=version,
+        community=_secret(raw, "community", "community_env", where, "public") if version != "3" else "",
+        port=int(raw.get("port", 161)),
+        timeout=float(raw.get("timeout", 2.0)),
+        retries=int(raw.get("retries", 1)),
+        user=str(raw.get("user", "")),
+        auth_protocol=str(raw.get("auth_protocol", "")),
+        auth_pass=_secret(raw, "auth_pass", "auth_pass_env", where) if raw.get("auth_pass_env") or raw.get("auth_pass") else "",
+        priv_protocol=str(raw.get("priv_protocol", "")),
+        priv_pass=_secret(raw, "priv_pass", "priv_pass_env", where) if raw.get("priv_pass_env") or raw.get("priv_pass") else "",
+    )
+    metrics = [_parse_metric(m, where) for m in raw.get("metric", [])]
+    if not metrics:
+        raise ConfigError(f"{where}: needs at least one [[target.metric]]")
+    return TargetSpec(name=name, snmp=snmp, metrics=metrics)
+
+
+def load(path: str) -> Config:
+    try:
+        with open(path, "rb") as fh:
+            data = tomllib.load(fh)
+    except FileNotFoundError as exc:
+        raise ConfigError(f"config file not found: {path}") from exc
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"config is not valid TOML: {exc}") from exc
+
+    srv = data.get("server", {})
+    server = ServerSpec(
+        listen_host=str(srv.get("listen_host", "127.0.0.1")),
+        listen_port=int(srv.get("listen_port", 9810)),
+        interval=int(srv.get("interval", 60)),
+        workers=int(srv.get("workers", 8)),
+        agent_tokens={
+            str(a["name"]): _secret(a, "token", "token_env", f"agent {a.get('name')!r}")
+            for a in data.get("agent", [])
+        },
+    )
+    if server.interval < 5:
+        raise ConfigError("server.interval must be at least 5 seconds")
+
+    targets = [_parse_target(t, i) for i, t in enumerate(data.get("target", []))]
+    names = [t.name for t in targets]
+    if len(names) != len(set(names)):
+        raise ConfigError("target names must be unique")
+    return Config(server=server, targets=targets)

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SNMPeye</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>SNMPeye</h1>
+  <span id="status" class="muted">connecting...</span>
+</header>
+
+<main>
+  <section>
+    <h2>Network devices (SNMP)</h2>
+    <table id="targets">
+      <thead><tr><th>Target</th><th>State</th><th>Last poll</th><th>Details</th></tr></thead>
+      <tbody><tr><td colspan="4" class="muted">No data yet</td></tr></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Hosts (agents)</h2>
+    <table id="agents">
+      <thead><tr><th>Host</th><th>State</th><th>Last seen</th><th>Load 1m</th><th>Memory free</th><th>Disk used</th></tr></thead>
+      <tbody><tr><td colspan="6" class="muted">No data yet</td></tr></tbody>
+    </table>
+  </section>
+</main>
+
+<footer class="muted">
+  API: <span id="api-base"></span> · refresh every <span id="refresh-sec"></span>s
+</footer>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
