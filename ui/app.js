@@ -400,14 +400,28 @@
 
   // ------------------------------------------------------------ first-run setup wizard
 
+  // Random password from the browser's secure random source, without modulo bias.
+  function genPassword(length) {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_=+";
+    const n = chars.length;
+    const limit = Math.floor(0x100000000 / n) * n;
+    const out = [];
+    const buf = new Uint32Array(1);
+    while (out.length < length) {
+      crypto.getRandomValues(buf);
+      if (buf[0] < limit) out.push(chars[buf[0] % n]);
+    }
+    return out.join("");
+  }
+
   function renderWizard(step) {
     const st = state.status || {};
     const dbCheck = (st.checks || []).find((c) => c.id === "database");
     const dbOk = dbCheck && dbCheck.ok === true;
     const steps = ["wizard.step.welcome", "wizard.step.password", "wizard.step.done"];
-    const current = step || (dbOk ? 1 : 0);
+    const current = step !== undefined ? step : 0;
     const bar = steps.map((k, i) => '<li class="' + (i < current ? "done" : i === current ? "current" : "") + '">' +
-      esc(t(k)) + "</li>").join("");
+      '<span class="step-num">' + (i < current ? "&#10003;" : i + 1) + "</span><span>" + esc(t(k)) + "</span></li>").join("");
     let body;
     if (!dbOk) {
       body = '<h3>' + esc(t("wizard.dbMissing.title")) + '</h3><p class="muted">' + esc(t("wizard.dbMissing.text")) + "</p>" +
@@ -421,6 +435,12 @@
         '<form id="wiz-form" class="form-grid" autocomplete="new-password">' +
         '<label><span>' + esc(t("wizard.password.label")) + '</span><input name="password" type="password" minlength="12" required autocomplete="new-password"></label>' +
         '<label><span>' + esc(t("wizard.password.confirm")) + '</span><input name="confirm" type="password" minlength="12" required autocomplete="new-password"></label>' +
+        '<p class="wiz-hint">' + esc(t("wizard.password.rule")) + "</p>" +
+        '<div class="wiz-gen"><button type="button" class="ghost" id="wiz-gen">' + esc(t("wizard.gen.button")) + "</button>" +
+        '<label class="check"><input type="checkbox" id="wiz-show"> ' + esc(t("wizard.show")) + "</label></div>" +
+        '<div id="wiz-generated" class="wiz-generated" hidden><code id="wiz-generated-value"></code>' +
+        '<button type="button" class="ghost" id="wiz-copy">' + esc(t("wizard.gen.copy")) + "</button>" +
+        '<p class="wiz-note">' + esc(t("wizard.gen.note")) + "</p></div>" +
         '<div class="form-actions"><button type="submit" class="primary">' + esc(t("wizard.password.create")) + '</button>' +
         '<span id="wiz-msg" class="card-error" hidden></span></div></form>';
     } else {
@@ -428,12 +448,50 @@
         '<div class="form-actions"><a class="btn-primary" href="#/devices/new">' + esc(t("wizard.done.addDevice")) + '</a>' +
         '<a class="ghost-link" href="#/">' + esc(t("wizard.done.overview")) + "</a></div>";
     }
-    setView('<section class="card wizard"><ol class="steps">' + bar + "</ol>" + body + "</section>");
+    setView(
+      '<div class="wiz-shell">' +
+      '<div class="wiz-brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor" opacity=".12"/>' +
+      '<circle cx="16" cy="16" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="16" cy="16" r="2" fill="currentColor"/></svg>' +
+      "<div><strong>" + esc(t("app.title")) + "</strong><span>" + esc(t("wizard.subtitle")) + "</span></div></div>" +
+      '<section class="card wizard"><p class="wiz-progress">' + esc(t("wizard.progress", { n: Math.min(current + 1, 3), total: 3 })) +
+      '</p><ol class="steps" aria-label="' + esc(t("wizard.subtitle")) + '">' + bar + "</ol>" + body + "</section></div>");
 
     const next = $("wiz-next");
     if (next) next.addEventListener("click", () => renderWizard(1));
     const retry = $("wiz-retry");
     if (retry) retry.addEventListener("click", () => refresh());
+    const genBtn = $("wiz-gen");
+    if (genBtn) genBtn.addEventListener("click", () => {
+      const pw = genPassword(20);
+      const f = $("wiz-form");
+      f.elements.password.value = pw;
+      f.elements.confirm.value = pw;
+      $("wiz-generated-value").textContent = pw;
+      $("wiz-generated").hidden = false;
+      $("wiz-show").checked = true;
+      $("wiz-show").dispatchEvent(new Event("change"));
+    });
+    const showBox = $("wiz-show");
+    if (showBox) showBox.addEventListener("change", () => {
+      const type = showBox.checked ? "text" : "password";
+      const f = $("wiz-form");
+      f.elements.password.type = type;
+      f.elements.confirm.type = type;
+    });
+    const copyBtn = $("wiz-copy");
+    if (copyBtn) copyBtn.addEventListener("click", async () => {
+      const text = $("wiz-generated-value").textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        copyBtn.textContent = t("wizard.gen.copied");
+      } catch (_) {
+        const range = document.createRange();
+        range.selectNodeContents($("wiz-generated-value"));
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    });
     const form = $("wiz-form");
     if (form) form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -479,6 +537,17 @@
   }
 
   async function refresh() {
+    // The setup state comes first: the wizard needs nothing else, so it must show even if other data fails.
+    try {
+      state.setup = await getJson("/api/v1/setup");
+      state.signedIn = !!state.setup.signed_in;
+      if (state.setup.needs_setup) {
+        state.status = await getJson("/api/v1/status").catch(() => state.status);
+        return route(true);
+      }
+    } catch (_) {
+      /* older servers without /api/v1/setup: carry on with the normal page */
+    }
     try {
       const [targets, agents, alerts, status, setup] = await Promise.all([
         getJson("/api/v1/targets"),

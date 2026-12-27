@@ -129,5 +129,14 @@
   "wizard.done.title": "সব প্রস্তুত",
   "wizard.done.text": "আপনি অ্যাডমিন হিসেবে সাইন ইন আছেন। এবার প্রথম ডিভাইস যোগ করুন।",
   "wizard.done.addDevice": "প্রথম ডিভাইস যোগ করুন",
-  "wizard.done.overview": "ওভারভিউতে যান"
+  "wizard.done.overview": "ওভারভিউতে যান",
+  "wizard.subtitle": "প্রথমবার সেটআপ",
+  "wizard.progress": "ধাপ {n} / {total}",
+  "wizard.password.hint": "পরামর্শ: ৩–৪টি এলোমেলো শব্দের একটি বাক্য শক্ত এবং টাইপ করা সহজ।",
+  "wizard.password.rule": "কমপক্ষে ১২ অক্ষর। নিজের পাসওয়ার্ড দিন, অথবা শক্তিশালী একটি তৈরি করুন।",
+  "wizard.gen.button": "শক্তিশালী পাসওয়ার্ড তৈরি করুন",
+  "wizard.show": "পাসওয়ার্ড দেখান",
+  "wizard.gen.copy": "কপি",
+  "wizard.gen.copied": "কপি হয়েছে",
+  "wizard.gen.note": "এখনই পাসওয়ার্ড ম্যানেজারে সংরক্ষণ করুন। এটি আর দেখানো হবে না।"
 }

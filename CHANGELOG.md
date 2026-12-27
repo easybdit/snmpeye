@@ -5,6 +5,8 @@ All notable changes are listed here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Setup wizard polish: three-step progress, responsive layout, password generator (20 characters from the browser's secure random source, shown once with copy), show-password option, 12-character minimum.
+- Fixed: the wizard skipped its welcome step when the database was already working, and the setup state now loads before any other data.
 - First-run setup wizard in the UI: check the database, create the admin password in the browser (stored only as a PBKDF2-SHA256 hash), then add the first device.
 - Admin sign-in with a session cookie (HttpOnly, SameSite=Strict, 12 h). Changes need the session and the `X-Requested-With` header, or the admin token for scripts. Failed sign-ins are rate limited (5 per 5 minutes per address).
 - Device database (SQLite, standard library). Devices added in the UI or API are stored in `[server] database`, and polled with the config-file devices. Stored with mode 0600.

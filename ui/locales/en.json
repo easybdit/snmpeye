@@ -129,5 +129,14 @@
   "wizard.done.title": "All set",
   "wizard.done.text": "You are signed in as admin. Next, add your first device.",
   "wizard.done.addDevice": "Add first device",
-  "wizard.done.overview": "Go to overview"
+  "wizard.done.overview": "Go to overview",
+  "wizard.subtitle": "First-run setup",
+  "wizard.progress": "Step {n} of {total}",
+  "wizard.password.hint": "Tip: a passphrase of 3 or 4 random words is strong and easy to type.",
+  "wizard.password.rule": "At least 12 characters. Use your own, or generate a strong one.",
+  "wizard.gen.button": "Generate a strong password",
+  "wizard.show": "Show password",
+  "wizard.gen.copy": "Copy",
+  "wizard.gen.copied": "Copied",
+  "wizard.gen.note": "Save it now in a password manager. It is not shown again."
 }
