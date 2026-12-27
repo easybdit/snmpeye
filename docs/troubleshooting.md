@@ -58,7 +58,45 @@ The `snmpeye check` command prints the same error SNMPeye sees.
 | `502 Bad Gateway` from nginx | The SNMPeye server is not running, or is not on `127.0.0.1:9810`. |
 | `503` on many requests | Rate limit reached. Wait a few seconds. If it is you, check the number of open tabs and scripts. |
 | Browser warns about the certificate | The certificate is not valid for this name, or the chain is incomplete. Renew or fix the chain. |
-| Page is blank | Open the browser console. A failed load of `app.js`, `i18n.js` or `config.js` usually means the wrong path or a blocked file. |
+| Page is blank | Open the browser console (F12). A message about a missing file in `/assets/` usually means the UI was not installed. Run `ls ui/` (or `/opt/snmpeye/ui`) and check that `index.html` and `assets/` exist. |
+
+## Sign-in and the admin password
+
+| Symptom | Fix |
+|---|---|
+| The page asks for a password on every visit | Sessions last 12 hours and are lost when the server restarts. Sign in again. |
+| "wrong password" | Check Caps Lock. If you forgot it, use **Forgot password?** on the sign-in box with your recovery code. |
+| "too many failed attempts; wait 5 minutes" | Five wrong passwords in five minutes block that address for five minutes. Wait, then try again. |
+| "the recovery code is wrong" | Type the code exactly as saved (dashes are optional, letters are not case-sensitive). Each code works once; after a reset you get a new one. |
+| No recovery code and no server access | Ask someone with access to the server to run `sudo -u snmpeye snmpeye reset-admin -c /etc/snmpeye/snmpeye.toml`. |
+| "setup required" when changing a device | The admin password has not been created yet. Open the page and run the setup wizard. |
+| "sign in as admin to change devices" | You are not signed in. Use the sign-in box on the **Devices** page. |
+
+## Database
+
+| Symptom | Fix |
+|---|---|
+| `database error: MariaDB needs the PyMySQL package` | Install the MariaDB driver: `pip install "snmpeye[mysql]"`. |
+| `database error: environment variable SNMPEYE_DATABASE_URL is not set` | Export the URL in the same terminal or service file. See [Database](database.md). |
+| `database error` with an access denied message | The user, password or host in the URL is wrong, or the user has no rights on the `snmpeye` database. |
+| System check shows the database as red | The file path is not writable (SQLite), or MariaDB is not reachable. Check the path, permissions and network. |
+
+## Devices, graphs and agents
+
+| Symptom | Fix |
+|---|---|
+| A new device shows no graph | Wait one poll (about a minute). The graph fills up as values arrive. |
+| The graph is almost empty | The server has only been running a short time. History is kept in memory for `history_points` values (six hours by default). |
+| `401 sign in as admin to change devices` (API) | Scripts send `Authorization: Bearer <SNMPEYE_ADMIN_TOKEN>`, or use a signed-in browser session with the `X-Requested-With: snmpeye` header. See [HTTP API](api.md). |
+| "the template is used by N device(s)" | Change those devices to another profile first, then delete the template. |
+| A host agent shows "stale" | The agent stopped sending. On the host run `systemctl status snmpeye-agent` (or the agent command) and check the server address. |
+
+## Docker
+
+| Symptom | Fix |
+|---|---|
+| The page is blank in Docker | Rebuild the image: `docker compose build --no-cache`. The UI is copied into the image at build time. |
+| Port 9810 refuses connections | The compose file binds the port to `127.0.0.1` only. Open it on the server itself, or put a reverse proxy in front. |
 
 ## Alerts
 

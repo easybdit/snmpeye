@@ -35,6 +35,10 @@ After the first `git clone`, this single script does steps 1 to 7 above, except 
 
 It installs the code, asks you to type the admin token (hidden), turns on the device database, restarts SNMPeye and prints the System check. It never prints secrets, and it is safe to run again.
 
+## Database
+
+The default is a SQLite file in `/var/lib/snmpeye/`. For a larger installation, MariaDB works the same way: install `pip install "snmpeye[mysql]"`, put the URL in `/etc/snmpeye/env` as `SNMPEYE_DATABASE_URL`, and set `database = "env:SNMPEYE_DATABASE_URL"` in `/etc/snmpeye/snmpeye.toml`. See [Database](../docs/database.md).
+
 ## What is protected
 
 | Layer | Setting |

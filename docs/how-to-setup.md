@@ -187,7 +187,7 @@ Repeat Steps 5 and 6 on the server's address. Each team member logs in with the 
 - **Forgot the admin password?** Two ways:
   - On the sign-in box, click **Forgot password?**, enter your recovery code (shown once at setup) and a new password. All current sign-ins end.
   - On the server, as the service user: `sudo -u snmpeye snmpeye reset-admin -c /etc/snmpeye/snmpeye.toml`. It asks for the new password and prints a new recovery code.
-- **Lock changes:** Devices → **Lock**. The token is removed from this browser tab.
+- **Sign out:** the top bar shows your sign-in state. Use **Sign out** to end your session on this computer.
 
 ## Part 4: Using the API instead of the UI
 

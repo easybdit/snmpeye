@@ -119,6 +119,19 @@ Notifier types: `webhook`, `slack`, `telegram`, `email`. See the examples for al
 
 For AI assistants: a short machine-readable summary is in [llms.txt](llms.txt).
 
+| Guide | For |
+|---|---|
+| [Getting started](docs/getting-started.md) | everyone: first device in about 15 minutes |
+| [How to set up, step by step](docs/how-to-setup.md) | new users: local test and team server |
+| [Configuration](docs/configuration.md) | every setting |
+| [Database](docs/database.md) | SQLite or MariaDB |
+| [Integrations](docs/integrations.md) | Prometheus, Grafana, Slack, Telegram, email, webhooks |
+| [SNMP devices](docs/snmp-devices.md) and [profiles](docs/profiles.md) | routers, switches, Linux |
+| [Host agent](docs/agent.md) and [alerts](docs/alerts.md) | hosts and notifications |
+| [HTTP API](docs/api.md) | scripts and automation |
+| [Troubleshooting](docs/troubleshooting.md) | common problems and fixes |
+| [Production deployment](deploy/README.md) | HTTPS, login, firewall |
+
 Full guides are in [docs/](docs/): getting started, configuration, SNMP devices, host agent, alerts, metrics, HTTP API, troubleshooting and development.
 
 ## Languages and time zones
