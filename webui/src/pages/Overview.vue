@@ -40,8 +40,6 @@ const diskUsed = (m) => (m.disk_used_bytes != null && m.disk_total_bytes ? Math.
     </div>
 
     <section class="card">
-      <h2 class="mb-3 text-base font-semibold">{{ t("topology.title") }}</h2>
-      <p class="mb-4 text-sm text-slate-500">{{ t("topology.intro") }}</p>
       <TopologyMap />
     </section>
 
