@@ -5,6 +5,8 @@ All notable changes are listed here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Host agents managed in the UI: create an agent (token shown once, stored only as a hash), list, remove. API: `GET/POST /api/v1/registered-agents`, `DELETE /api/v1/registered-agents/<name>`. Config-file agents keep working.
+- Metric templates in the database: save a metric set once, use it as a device profile. API: `GET/POST /api/v1/templates`, `DELETE /api/v1/templates/<name>` (refused while a device uses it).
 - Admin password recovery: a recovery code is shown once at setup; "Forgot password?" on the sign-in box resets the password with it. The code is single-use and replaced after each reset.
 - `snmpeye reset-admin -c <config>`: set a new admin password from the server terminal.
 - A password change ends every existing sign-in.

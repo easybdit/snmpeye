@@ -13,7 +13,7 @@
   const RANGE_KEYS = { "1h": "range.1h", "6h": "range.6h", "24h": "range.24h" };
   const COUNTER_HINT = /octets|errors|packets|discards/;
 
-  const state = { targets: [], agents: [], alerts: { active: [], history: [] }, status: null, setup: null, signedIn: false, recoveryCode: null, recoverOpen: false, range: "1h", search: "", onlyDown: false };
+  const state = { targets: [], agents: [], alerts: { active: [], history: [] }, status: null, setup: null, signedIn: false, recoveryCode: null, recoverOpen: false, newAgentToken: null, templateNames: [], range: "1h", search: "", onlyDown: false };
   let lastRoute = "";
 
   function esc(text) {
@@ -273,7 +273,7 @@
   function deviceForm(dev) {
     const d = dev || { name: "", host: "", port: 161, profile: "standard-router", timeout: 2, retries: 1, enabled: true };
     const editing = !!dev;
-    const options = ["", ...PROFILE_NAMES].map((v) =>
+    const options = ["", ...PROFILE_NAMES, ...(state.templateNames || [])].map((v) =>
       '<option value="' + esc(v) + '"' + (v === d.profile ? " selected" : "") + ">" + esc(v || "-") + "</option>").join("");
     return '<form id="device-form" class="form-grid" autocomplete="off">' +
       '<label><span>' + esc(t("form.name")) + '</span><input name="name" required pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,62}" value="' + esc(d.name) + '"' + (editing ? " readonly" : "") + "></label>" +
@@ -335,6 +335,98 @@
       '<span id="login-msg" class="card-error" hidden></span></form>';
   }
 
+  // ------------------------------------------------------------ host agents (registered in the UI)
+
+  function agentSection(agents, token) {
+    const rows = agents.map((a) => '<tr><td>' + esc(a.name) + "</td><td>" + esc(localTime(a.created_at)) +
+      '</td><td>' + (isSignedIn() ? '<button type="button" class="danger" data-del-agent="' + esc(a.name) + '">' + esc(t("form.delete")) + "</button>" : "") +
+      "</td></tr>");
+    const tokenBox = token
+      ? '<div class="wiz-generated"><strong>' + esc(t("agents.tokenTitle")) + '</strong><code>' + esc(token) + "</code>" +
+        '<p class="wiz-note">' + esc(t("agents.tokenNote")) + "</p>" +
+        '<button type="button" class="primary" id="agent-token-saved">' + esc(t("recovery.saved")) + "</button></div>"
+      : "";
+    const form = isSignedIn()
+      ? '<form id="agent-form" class="form-grid agent-form"><label><span>' + esc(t("agents.name")) + '</span>' +
+        '<input name="name" required pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,62}" placeholder="web-1"></label>' +
+        '<div class="form-actions"><button type="submit" class="primary">' + esc(t("agents.create")) + "</button></div></form>"
+      : '<p class="muted">' + esc(t("agents.signInFirst")) + "</p>";
+    return '<section class="card card-wide"><h3>' + esc(t("agents.title")) + '</h3><p class="muted">' + esc(t("agents.intro")) + "</p>" +
+      tokenBox + form +
+      '<div class="table-wrap">' + table(["table.host", "agents.created", ""], rows, "agents.none", 3) + "</div>" +
+      '<p id="agent-msg" class="card-error" hidden></p></section>';
+  }
+
+  function bindAgentSection(token) {
+    const form = $("agent-form");
+    const msg = $("agent-msg");
+    if (form) form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const r = await callApi("POST", "/api/v1/registered-agents", { name: form.elements.name.value });
+        state.newAgentToken = { name: r.name, token: r.token };
+        route(true);
+      } catch (err) {
+        msg.hidden = false; msg.textContent = errorText(err);
+      }
+    });
+    const saved = $("agent-token-saved");
+    if (saved) saved.addEventListener("click", () => { state.newAgentToken = null; route(true); });
+    document.querySelectorAll("[data-del-agent]").forEach((btn) => btn.addEventListener("click", async () => {
+      const name = btn.dataset.delAgent;
+      if (!window.confirm(t("agents.confirmDelete", { name }))) return;
+      try {
+        await callApi("DELETE", "/api/v1/registered-agents/" + encodeURIComponent(name));
+        route(true);
+      } catch (err) {
+        msg.hidden = false; msg.textContent = errorText(err);
+      }
+    }));
+  }
+
+  // ------------------------------------------------------------ metric templates (saved metric sets)
+
+  function templateSection(templates) {
+    const rows = templates.map((x) => '<tr><td>' + esc(x.name) + "</td><td>" + esc(x.description || "-") + "</td><td>" +
+      esc(String(x.metrics.length)) + "</td><td>" + (isSignedIn() ? '<button type="button" class="danger" data-del-tpl="' + esc(x.name) + '">' + esc(t("form.delete")) + "</button>" : "") + "</td></tr>");
+    const form = isSignedIn()
+      ? '<form id="tpl-form" class="form-grid"><label><span>' + esc(t("tpl.name")) + '</span><input name="name" required pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,62}"></label>' +
+        '<label><span>' + esc(t("tpl.description")) + '</span><input name="description" maxlength="200"></label>' +
+        '<label class="wide"><span>' + esc(t("tpl.metrics")) + '</span><textarea name="metrics" rows="6" required spellcheck="false" placeholder=\'[{"name":"sys_uptime_seconds","oid":"1.3.6.1.2.1.1.3.0","scale":0.01}]\'></textarea></label>' +
+        '<div class="form-actions"><button type="submit" class="primary">' + esc(t("tpl.create")) + "</button></div></form>"
+      : '<p class="muted">' + esc(t("agents.signInFirst")) + "</p>";
+    return '<section class="card card-wide"><h3>' + esc(t("tpl.title")) + '</h3><p class="muted">' + esc(t("tpl.intro")) + "</p>" + form +
+      '<div class="table-wrap">' + table(["tpl.name", "tpl.description", "tpl.count", ""], rows, "tpl.none", 4) + "</div>" +
+      '<p id="tpl-msg" class="card-error" hidden></p></section>';
+  }
+
+  function bindTemplateSection() {
+    const msg = $("tpl-msg");
+    const form = $("tpl-form");
+    if (form) form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      let metrics;
+      try { metrics = JSON.parse(form.elements.metrics.value); } catch (_) {
+        msg.hidden = false; msg.textContent = t("tpl.badJson"); return;
+      }
+      try {
+        await callApi("POST", "/api/v1/templates", { name: form.elements.name.value, description: form.elements.description.value, metrics });
+        route(true);
+      } catch (err) {
+        msg.hidden = false; msg.textContent = errorText(err);
+      }
+    });
+    document.querySelectorAll("[data-del-tpl]").forEach((btn) => btn.addEventListener("click", async () => {
+      if (!window.confirm(t("tpl.confirmDelete", { name: btn.dataset.delTpl }))) return;
+      try {
+        await callApi("DELETE", "/api/v1/templates/" + encodeURIComponent(btn.dataset.delTpl));
+        route(true);
+      } catch (err) {
+        msg.hidden = false; msg.textContent = errorText(err);
+      }
+    }));
+  }
+
   async function renderDevices(name, creating) {
     let list;
     try {
@@ -343,6 +435,12 @@
       return setView('<div class="page-title"><h2>' + esc(t("devices.title")) + '</h2></div><p class="card-error">' + esc(err.message) + "</p>");
     }
     const current = name ? list.find((d) => d.name === name) || null : null;
+    let agents = [];
+    try { agents = await callApi("GET", "/api/v1/registered-agents"); } catch (_) { agents = []; }
+    let templates = [];
+    try { templates = await callApi("GET", "/api/v1/templates"); } catch (_) { templates = []; }
+    state.templateNames = templates.map((x) => x.name);
+    const token = state.newAgentToken ? state.newAgentToken.token : "";
     const rows = list.map((d) => '<tr><td><a href="#/devices/' + encodeURIComponent(d.name) + '">' + esc(d.name) + "</a></td><td>" +
       esc(d.host) + "</td><td>" + esc(d.profile || "-") + "</td><td>" + badge(d.enabled, "state.enabled", "state.disabled") + "</td></tr>");
     const formHtml = creating || current
@@ -353,9 +451,12 @@
       '<p class="muted">' + esc(t("devices.intro")) + "</p>" + recoveryBox() + adminBar() +
       '<div id="flash" class="flash" hidden></div>' +
       '<div class="grid">' + formHtml + '<section class="card-wide"><div class="table-wrap">' +
-      table(["table.target", "table.host", "table.profile", "table.state"], rows, "devices.none", 4) + "</div></section></div>"
+      table(["table.target", "table.host", "table.profile", "table.state"], rows, "devices.none", 4) + "</div></section>" +
+      agentSection(agents, token) + templateSection(templates) + "</div>"
     );
     bindDevicePage(current);
+    bindAgentSection(token);
+    bindTemplateSection();
   }
 
   function bindDevicePage(current) {

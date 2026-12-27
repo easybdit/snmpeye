@@ -177,6 +177,9 @@ Repeat Steps 5 and 6 on the server's address. Each team member logs in with the 
 
 ## Part 3: Everyday use
 
+- **Add a host agent:** Devices page → **Host agents** → type the host name → **Create agent**. Copy the token shown, put it on the host as `SNMPEYE_AGENT_TOKEN`. It is shown only once.
+- **Make a metric template:** Devices page → **Metric templates** → name, description, and a JSON list of metrics. Pick it as the profile when adding a device.
+
 - **Check that everything works:** open the overview and read the System check card. Any red item says what to fix.
 - **Change a device:** Devices → click the name → edit → Save. Leave the community field empty to keep the current one.
 - **Stop polling a device without deleting it:** untick **Polling enabled** and Save.

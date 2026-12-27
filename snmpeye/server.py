@@ -34,9 +34,10 @@ METRIC_NAME_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")
 class AgentStore:
     """Latest push from each agent. Every value is also written to the history."""
 
-    def __init__(self, tokens: dict[str, str], history: History | None = None):
-        self._tokens = tokens  # host name -> token
+    def __init__(self, tokens: dict[str, str], history: History | None = None, devices=None):
+        self._tokens = tokens  # host name -> token (config file)
         self._history = history
+        self._devices = devices  # agents created in the UI/API (database)
         self._lock = threading.Lock()
         self._data: dict[str, tuple[float, dict[str, float]]] = {}
 
@@ -46,6 +47,8 @@ class AgentStore:
             # Compare every token so timing does not reveal which one matched.
             if hmac.compare_digest(token.encode(), secret.encode()):
                 found = host
+        if found is None and self._devices is not None:
+            found = self._devices.agent_for_token(token)
         return found
 
     def update(self, host: str, metrics: dict[str, float]) -> None:
@@ -359,6 +362,50 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 "checks": checks,
             }
 
+        def _template_route(self, method: str, path: str) -> None:
+            if devices is None:
+                return self._json(404, {"error": "the database is not configured (set [server] database)"})
+            rest = path[len("/api/v1/templates"):].strip("/")
+            if method == "GET" and not rest:
+                return self._json(200, devices.list_templates())
+            denied = self._admin_error()
+            if denied:
+                return self._json(*denied)
+            try:
+                if method == "POST" and not rest:
+                    return self._json(201, devices.create_template(self._read_json()))
+                if method == "DELETE" and rest:
+                    if devices.delete_template(rest):
+                        return self._send(204, b"", no_store=True)
+                    return self._json(404, {"error": "no such template"})
+                return self._json(404, {"error": "not found"})
+            except StoreError as exc:
+                return self._json(422, {"error": str(exc)})
+
+        def _agent_route(self, method: str, path: str) -> None:
+            if devices is None:
+                return self._json(404, {"error": "the database is not configured (set [server] database)"})
+            rest = path[len("/api/v1/registered-agents"):].strip("/")
+            if method == "GET" and not rest:
+                return self._json(200, devices.list_agents())
+            denied = self._admin_error()
+            if denied:
+                return self._json(*denied)
+            try:
+                if method == "POST" and not rest:
+                    body = self._read_json()
+                    name = str(body.get("name", "")) if isinstance(body, dict) else ""
+                    token = devices.create_agent(name)
+                    # The token is returned only now; the server keeps just its hash.
+                    return self._json(201, {"name": name, "token": token})
+                if method == "DELETE" and rest:
+                    if devices.delete_agent(rest):
+                        return self._send(204, b"", no_store=True)
+                    return self._json(404, {"error": "no such agent"})
+                return self._json(404, {"error": "not found"})
+            except StoreError as exc:
+                return self._json(422, {"error": str(exc)})
+
         def _device_route(self, method: str, path: str) -> None:
             if devices is None:
                 return self._json(404, {"error": "the device database is not configured (set [server] database)"})
@@ -384,10 +431,10 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                         return self._send(204, b"", no_store=True)
                     return self._json(404, {"error": "no such device"})
                 if method == "POST" and name and action == "test":
-                    dev = devices.get(name, reveal=True)
-                    if dev is None:
+                    target = devices.device_target(name)
+                    if target is None:
                         return self._json(404, {"error": "no such device"})
-                    res = poll_target(device_to_target(dev))
+                    res = poll_target(target)
                     return self._json(200, {"up": res.up, "error": res.error, "samples": len(res.samples),
                                             "values": [{"metric": x.metric, "labels": dict(x.labels), "value": x.value}
                                                        for x in res.samples[:50]]})
@@ -405,6 +452,10 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
 
         def do_DELETE(self):  # noqa: N802
             path = urlsplit(self.path).path
+            if path.startswith("/api/v1/registered-agents"):
+                return self._agent_route("DELETE", path)
+            if path.startswith("/api/v1/templates"):
+                return self._template_route("DELETE", path)
             if path.startswith("/api/v1/devices"):
                 return self._device_route("DELETE", path)
             self._json(404, {"error": "not found"})
@@ -446,6 +497,10 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 self._json(200, self._status())
             elif path in ("/api/v1/setup",):
                 self._auth_route("GET", path)
+            elif path.startswith("/api/v1/registered-agents"):
+                self._agent_route("GET", path)
+            elif path.startswith("/api/v1/templates"):
+                self._template_route("GET", path)
             elif path.startswith("/api/v1/devices"):
                 self._device_route("GET", path)
             elif path.startswith("/api/"):
@@ -459,6 +514,10 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             path = urlsplit(self.path).path
             if path in ("/api/v1/setup", "/api/v1/login", "/api/v1/logout", "/api/v1/recover"):
                 return self._auth_route("POST", path)
+            if path.startswith("/api/v1/registered-agents"):
+                return self._agent_route("POST", path)
+            if path.startswith("/api/v1/templates"):
+                return self._template_route("POST", path)
             if path.startswith("/api/v1/devices"):
                 return self._device_route("POST", path)
             if self.path != "/api/ingest":
@@ -487,7 +546,7 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
 
 def build_server(config: Config, collector: Collector, alerts=None,
                  history: History | None = None, devices: DeviceStore | None = None) -> ThreadingHTTPServer:
-    store = AgentStore(config.server.agent_tokens, history)
+    store = AgentStore(config.server.agent_tokens, history, devices)
     stale_after = max(300.0, config.server.interval * 5)
     ui_dir = find_ui_dir(config.server.ui_dir) if config.server.serve_ui else None
     handler = make_handler(collector, store, stale_after, alerts, history, ui_dir,
