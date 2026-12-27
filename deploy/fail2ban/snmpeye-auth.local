@@ -1,0 +1,10 @@
+# Install: /etc/fail2ban/jail.d/snmpeye-auth.local
+# 5 failed logins in 10 minutes block the IP for 1 hour.
+[snmpeye-auth]
+enabled  = true
+port     = http,https
+filter   = snmpeye-auth
+logpath  = /var/log/nginx/error.log
+maxretry = 5
+findtime = 600
+bantime  = 3600

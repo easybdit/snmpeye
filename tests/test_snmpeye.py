@@ -282,5 +282,18 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 404)
 
 
+
+
+class SecurityHeaderTests(HttpTests):
+    """Every response carries the basic security headers; API responses are not cached."""
+
+    def test_headers_on_health_and_api(self):
+        with urllib.request.urlopen(self.base + "/healthz", timeout=5) as r:
+            self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff")
+            self.assertEqual(r.headers["X-Frame-Options"], "DENY")
+        with urllib.request.urlopen(self.base + "/api/v1/agents", timeout=5) as r:
+            self.assertEqual(r.headers["Cache-Control"], "no-store")
+
+
 if __name__ == "__main__":
     unittest.main()

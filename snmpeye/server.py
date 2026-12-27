@@ -98,6 +98,12 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
+            # Defence in depth: the reverse proxy sets these too.
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+            if self.path.startswith(("/api/", "/metrics")):
+                self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(data)
 

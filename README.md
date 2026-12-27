@@ -92,7 +92,7 @@ Notifier types: `webhook`, `slack`, `telegram`, `email`. See the examples for al
 ## Security
 
 - The HTTP server listens on localhost by default. Use a reverse proxy with HTTPS.
-- The API has no login of its own. Protect the UI and `/metrics` with the proxy (for example HTTP basic auth or an IP allowlist).
+- The API has no login of its own. The production setup puts the whole site behind a bcrypt login over HTTPS. See [deploy/README.md](deploy/README.md) for the full checklist.
 - Agent tokens are compared in constant time. Each token maps to one agent name.
 - Report security issues privately. See [SECURITY.md](SECURITY.md).
 

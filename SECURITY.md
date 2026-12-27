@@ -11,5 +11,5 @@ Only the latest released version receives security fixes.
 
 ## Notes for operators
 - Keep SNMP communities and agent tokens in environment variables or a secrets store, not in the config file.
-- Run SNMPeye behind HTTPS and an authentication layer. The API itself has no login.
+- Run SNMPeye behind HTTPS and an authentication layer. The API itself has no login. The production layout is described in [deploy/README.md](deploy/README.md).
 - Use SNMP v3 with authentication and privacy where the device supports it.

@@ -18,7 +18,7 @@ Open http://localhost:8080. If the API is on another origin, set `apiBase` in `c
 
 ## Same host (recommended)
 
-Put nginx in front of both under one hostname, as in `deploy/nginx-snmpeye.conf`. With this layout `apiBase` stays empty.
+Put nginx in front of both under one hostname, as in `deploy/nginx/snmpeye.conf` (see [deploy/README.md](../deploy/README.md)). With this layout `apiBase` stays empty.
 
 ## Languages
 
