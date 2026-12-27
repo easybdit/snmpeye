@@ -114,4 +114,6 @@ See [PLAN.md](PLAN.md): persistent storage, traps, a dashboard for device detail
 
 ## Licence
 
+Copyright (C) 2026 Md Murad Hosen.
+
 GPL-3.0-or-later. See [LICENSE](LICENSE).

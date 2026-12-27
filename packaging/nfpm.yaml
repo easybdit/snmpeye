@@ -6,7 +6,7 @@ arch: noarch
 platform: linux
 version: "0.1.0"
 section: net
-maintainer: "SNMPeye contributors <https://github.com/easybdit/snmpeye>"
+maintainer: "Md Murad Hosen"
 description: |
   SNMP polling and push agents, exported to Prometheus.
 homepage: https://github.com/easybdit/snmpeye

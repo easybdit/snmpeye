@@ -4,7 +4,7 @@ Section: net
 Priority: optional
 Architecture: all
 Depends: python3 (>= 3.11), snmp, adduser
-Maintainer: SNMPeye contributors <https://github.com/easybdit/snmpeye>
+Maintainer: Md Murad Hosen
 Homepage: https://github.com/easybdit/snmpeye
 Description: SNMP polling and push agents, exported to Prometheus
  SNMPeye polls network devices over SNMP (v2c and v3) and receives

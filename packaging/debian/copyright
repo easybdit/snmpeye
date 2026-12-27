@@ -3,7 +3,7 @@ Upstream-Name: SNMPeye
 Source: https://github.com/easybdit/snmpeye
 
 Files: *
-Copyright: SNMPeye contributors
+Copyright: Md Murad Hosen
 License: GPL-3.0-or-later
  This program is free software: you can redistribute it and/or modify it
  under the terms of the GNU General Public License as published by the
