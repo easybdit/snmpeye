@@ -1,44 +1,21 @@
-# SNMPeye UI
+# SNMPeye web UI (built files)
 
-A static web page for SNMPeye. It has no build step and no dependencies. It reads only the server's JSON API:
+This folder is generated from `webui/` (Vue 3 + Tailwind). Users do not need Node.js: the server serves these files as they are.
 
-- `GET /api/v1/targets`: SNMP devices and their last poll
-- `GET /api/v1/agents`: hosts that push metrics
-- `GET /api/v1/alerts`: active alerts and recent events
+- `index.html` and `assets/` are the build output. Do not edit them by hand.
+- The server looks for this folder automatically (or set `[server] ui_dir`).
+- Languages: English and Bangla. Translations live in `webui/src/locales/`.
 
-The UI and the server are independent. You can host the UI on another machine. Only the API matters.
+## Developers: change the UI
 
-## Run
+    cd webui
+    npm install
+    npm run build      # writes the files here
 
-Serve this folder with any static web server:
+Then commit the changed files in `ui/`. Browser checks with Playwright are optional.
 
-    cd ui && python3 -m http.server 8080
+## Adding a language
 
-Open http://localhost:8080. If the API is on another origin, set `apiBase` in `config.js` and allow the origin in your reverse proxy (CORS).
-
-## Same host (recommended)
-
-Put nginx in front of both under one hostname, as in `deploy/nginx/snmpeye.conf` (see [deploy/README.md](../deploy/README.md)). With this layout `apiBase` stays empty.
-
-## Languages
-
-- `locales/en.json` is the source. English is the fallback for any missing key.
-- The browser language is used on the first visit. The choice is remembered.
-- Times use the visitor's time zone. Numbers and dates use the chosen language's format.
-
-### Adding a language
-
-1. Copy `locales/en.json` to `locales/<code>.json`, for example `locales/fr.json`.
-2. Translate the values. Keep the keys and the `{placeholders}` unchanged.
-3. Set `"_name"` to the language's own name, for example `"Français"`.
-4. Add the code and name to `LANGS` in `i18n.js` and to the `<select>` in `index.html`.
-5. Run `python3 -m unittest discover -s tests`. The test checks that all keys match.
-
-## Files
-
-- `index.html`: page layout
-- `app.js`: fetches the API and draws the tables
-- `i18n.js`: translation helper
-- `locales/`: translations
-- `config.js`: `apiBase` and refresh interval
-- `style.css`: light and dark theme
+1. Copy `webui/src/locales/en.json` to `webui/src/locales/<code>.json` and translate the values. Keep the keys and the `{placeholders}`.
+2. Add the file to the `tables` object in `webui/src/lib/i18n.js` and the name to `languages`.
+3. Run `npm run build`, then `cd .. && PYTHONPATH=. python3 -m unittest tests.test_ui_locales`.

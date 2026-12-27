@@ -1,0 +1,43 @@
+import { reactive } from "vue";
+import { get } from "./api.js";
+
+// One shared state for the whole app. Refreshed on a timer and after each change.
+export const store = reactive({
+  setup: null,          // { needs_setup, database, signed_in }
+  status: null,         // /api/v1/status (checks, counts)
+  targets: [],
+  agents: [],
+  alerts: { active: [], history: [] },
+  signedIn: false,
+  error: "",
+  updatedAt: 0,
+  recoveryCode: null,   // shown once after setup or reset
+  newAgentToken: null,  // shown once after an agent is created
+  templateNames: [],
+});
+
+export async function refresh() {
+  try {
+    store.setup = await get("/api/v1/setup");
+    store.signedIn = !!store.setup.signed_in;
+    if (store.setup.needs_setup) {
+      store.status = await get("/api/v1/status").catch(() => store.status);
+      store.updatedAt = Date.now();
+      return;
+    }
+    const [targets, agents, alerts, status] = await Promise.all([
+      get("/api/v1/targets"),
+      get("/api/v1/agents"),
+      get("/api/v1/alerts").catch(() => ({ active: [], history: [] })),
+      get("/api/v1/status").catch(() => null),
+    ]);
+    store.targets = targets;
+    store.agents = agents;
+    store.alerts = alerts;
+    store.status = status;
+    store.error = "";
+    store.updatedAt = Date.now();
+  } catch (err) {
+    store.error = err.message;
+  }
+}

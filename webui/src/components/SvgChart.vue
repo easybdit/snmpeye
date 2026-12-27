@@ -1,0 +1,71 @@
+<script setup>
+// Plain SVG line chart. series: [{ name, points: [[ts, value], ...] }]
+import { computed } from "vue";
+import { fmt } from "../lib/format.js";
+import { clock } from "../lib/format.js";
+
+const props = defineProps({
+  series: { type: Array, required: true },
+  unit: { type: String, default: "" },
+  height: { type: Number, default: 200 },
+  noData: { type: String, default: "No data" },
+});
+
+const COLORS = ["#3b6fe0", "#e0643a", "#15803d", "#8e44ad", "#b45309", "#0e9aa7", "#b83280", "#64748b"];
+const W = 720;
+const PAD = { l: 58, r: 14, t: 14, b: 26 };
+
+const geometry = computed(() => {
+  const all = props.series.flatMap((s) => s.points);
+  if (!all.length) return null;
+  const xs = all.map((p) => p[0]);
+  const ys = all.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  let y0 = Math.min(...ys), y1 = Math.max(...ys);
+  if (y0 === y1) {
+    // a single value (or a flat line): give it room above and below
+    const pad = Math.max(Math.abs(y0) * 0.15, 1);
+    y0 -= pad;
+    y1 += pad;
+  }
+  // measurements never go below zero, so the axis should not either
+  if (y0 < 0 && Math.min(...ys) >= 0) y0 = 0;
+  const sx = (x) => PAD.l + ((x - x0) / Math.max(1, x1 - x0)) * (W - PAD.l - PAD.r);
+  const sy = (y) => props.height - PAD.b - ((y - y0) / (y1 - y0)) * (props.height - PAD.t - PAD.b);
+  const lines = props.series.map((s, i) => {
+    const color = COLORS[i % COLORS.length];
+    const pts = s.points.map((p) => ({ x: sx(p[0]), y: sy(p[1]), v: p[1], ts: p[0] }));
+    const d = pts.map((p, j) => (j ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1)).join(" ");
+    const last = pts[pts.length - 1];
+    return { name: s.name, color, d, dots: pts.length <= 60 ? pts : [], last };
+  });
+  return {
+    lines,
+    ticks: [y0, (y0 + y1) / 2, y1].map((v) => ({ v, y: sy(v) })),
+    times: [x0, (x0 + x1) / 2, x1].map((v) => ({ v, x: sx(v) })),
+  };
+});
+</script>
+
+<template>
+  <div>
+    <p v-if="!geometry" class="py-10 text-center text-sm text-slate-500 dark:text-slate-400">{{ noData }}</p>
+    <template v-else>
+      <svg :viewBox="`0 0 ${W} ${height}`" class="block h-auto w-full" role="img">
+        <line v-for="(t, i) in geometry.ticks" :key="'g' + i" :x1="58" :x2="706" :y1="t.y" :y2="t.y" class="stroke-slate-200 dark:stroke-slate-800" stroke-dasharray="3 4" />
+        <text v-for="(t, i) in geometry.ticks" :key="'y' + i" :x="52" :y="t.y + 4" text-anchor="end" class="fill-slate-500 text-[11px] dark:fill-slate-400">{{ fmt(t.v) }}{{ unit ? ' ' + unit : '' }}</text>
+        <text v-for="(t, i) in geometry.times" :key="'x' + i" :x="t.x" :y="height - 6" text-anchor="middle" class="fill-slate-500 text-[11px] dark:fill-slate-400">{{ clock(t.v) }}</text>
+        <g v-for="l in geometry.lines" :key="l.name + l.color">
+          <path :d="l.d" fill="none" :stroke="l.color" stroke-width="1.8" stroke-linejoin="round" />
+          <circle v-for="(p, j) in l.dots" :key="j" :cx="p.x" :cy="p.y" r="2.8" :fill="l.color" />
+          <text :x="Math.min(l.last.x + 6, 706)" :y="Math.max(l.last.y - 9, 14)" :fill="l.color" text-anchor="end" class="text-[12px] font-semibold">{{ fmt(l.last.v) }}{{ unit ? ' ' + unit : '' }}</text>
+        </g>
+      </svg>
+      <ul v-if="geometry.lines.length > 1" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+        <li v-for="l in geometry.lines" :key="'lg' + l.name" class="inline-flex items-center gap-1.5">
+          <span class="h-2.5 w-2.5 rounded-sm" :style="{ background: l.color }"></span>{{ l.name }}
+        </li>
+      </ul>
+    </template>
+  </div>
+</template>

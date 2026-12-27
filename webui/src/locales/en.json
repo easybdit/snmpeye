@@ -87,7 +87,6 @@
   "admin.unlock": "Enter admin token",
   "admin.change": "Change token",
   "admin.lock": "Lock",
-  "admin.prompt": "Admin token (kept only for this browser tab):",
   "admin.needToken": "Enter the admin token first.",
   "admin.refused": "The server refused the change",
   "msg.saved": "Saved.",

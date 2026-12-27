@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+- The web UI is rewritten in Vue 3 with Tailwind CSS. The source is in `webui/`, and the built files in `ui/` are served by the server. Users need no Node.js; only developers who change the UI run the build.
+
 ### Fixed
 - Graphs with only a few points (a new agent or device) show every value as a dot and the latest value, so the data is visible at once.
 
