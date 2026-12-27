@@ -46,6 +46,11 @@ class AlertRule:
     # Fire only after the condition held for this many consecutive evaluations
     # (per label set). 0 means fire on the first match, as before.
     hold: int = 0
+    # Escalation: after the alert has been firing continuously for this many
+    # seconds (0 = off), send one "escalated" event per firing episode, only to
+    # the notifiers whose name is in escalate_to.
+    escalate_after: int = 0
+    escalate_to: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -86,6 +91,16 @@ def _observations(results: list[TargetResult], agent_samples: list[Sample]):
         yield s.metric, dict(s.labels), s.value
 
 
+@dataclass
+class _Episode:
+    """One continuous firing period of a (rule, labels) pair."""
+    rule: AlertRule
+    labels: dict[str, str]
+    since: float
+    value: float
+    escalated: bool = False
+
+
 class AlertManager:
     def __init__(self, rules: list[AlertRule], notifiers: list["Notifier"]):
         self.rules = rules
@@ -95,8 +110,12 @@ class AlertManager:
         self.history_limit = 200
         # Consecutive evaluations in which the condition was true, per (rule, labels).
         self._streak: dict[tuple[str, tuple], int] = {}
+        # Firing episodes, per (rule, labels): when they started, for escalation.
+        self._episodes: dict[tuple[str, tuple], _Episode] = {}
 
-    def evaluate(self, results: list[TargetResult], agent_samples: list[Sample]) -> list[AlertEvent]:
+    def evaluate(self, results: list[TargetResult], agent_samples: list[Sample],
+                 now: float | None = None) -> list[AlertEvent]:
+        now = time.time() if now is None else now
         now_firing: set[tuple[str, tuple]] = set()
         observed: set[tuple[str, tuple]] = set()
         new_streak: dict[tuple[str, tuple], int] = {}  # only keys true in this evaluation
@@ -118,23 +137,51 @@ class AlertManager:
                     if streak >= needed:
                         now_firing.add(key)
                         if key not in self._firing:
-                            events.append(AlertEvent(rule.name, "firing", rule.severity, labels, value, rule.description))
+                            events.append(AlertEvent(rule.name, "firing", rule.severity, labels, value,
+                                                     rule.description, timestamp=now))
+                            self._episodes[key] = _Episode(rule, dict(labels), now, value)
+                        elif key in self._episodes:
+                            self._episodes[key].value = value
                 elif key in self._firing:
-                    events.append(AlertEvent(rule.name, "resolved", rule.severity, labels, value, rule.description))
+                    events.append(AlertEvent(rule.name, "resolved", rule.severity, labels, value,
+                                             rule.description, timestamp=now))
+                    self._episodes.pop(key, None)
         # A false evaluation resets the count; a key not seen this round drops
         # its count too, so only consecutive evaluations add up.
         self._streak = new_streak
         # A firing alert whose source stopped reporting stays firing: no data
         # is not the same as "recovered". It clears only when a value is seen again.
         self._firing = now_firing | {k for k in self._firing if k not in observed}
+        self._episodes = {k: ep for k, ep in self._episodes.items() if k in self._firing}
+        # Escalation: once per firing episode, after escalate_after seconds,
+        # only to the notifiers named in the rule's escalate_to.
+        escalations: list[tuple[AlertEvent, set[str]]] = []
+        for ep in self._episodes.values():
+            rule = ep.rule
+            if ep.escalated or rule.escalate_after <= 0 or not rule.escalate_to:
+                continue
+            if now - ep.since < rule.escalate_after:
+                continue
+            ep.escalated = True
+            escalations.append((
+                AlertEvent(rule.name, "escalated", rule.severity, ep.labels, ep.value,
+                           rule.description, timestamp=now),
+                set(rule.escalate_to),
+            ))
         for event in events:
-            self._record(event)
-            for notifier in self.notifiers:
-                try:
-                    notifier.send(event)
-                except Exception as exc:  # one broken channel must not stop the others
-                    log.warning("notifier %s failed: %s", notifier.name, exc)
+            self._dispatch(event, self.notifiers)
+        for event, names in escalations:
+            self._dispatch(event, [n for n in self.notifiers if n.name in names])
+            events.append(event)
         return events
+
+    def _dispatch(self, event: AlertEvent, notifiers: list["Notifier"]) -> None:
+        self._record(event)
+        for notifier in notifiers:
+            try:
+                notifier.send(event)
+            except Exception as exc:  # one broken channel must not stop the others
+                log.warning("notifier %s failed: %s", notifier.name, exc)
 
     def _record(self, event: AlertEvent) -> None:
         self._history.append(event.as_dict())
@@ -287,6 +334,17 @@ def build_rules(raw: list[dict]) -> list[AlertRule]:
             raise ValueError(f"hold: must be an integer from 0 to 1000 ({where})") from None
         if not 0 <= hold <= 1000:
             raise ValueError(f"hold: must be from 0 to 1000 ({where}), got {hold}")
+        try:
+            escalate_after = int(r.get("escalate_after", 0))
+        except (TypeError, ValueError):
+            raise ValueError(f"escalate_after: must be an integer from 0 to 604800 ({where})") from None
+        if not 0 <= escalate_after <= 604800:
+            raise ValueError(f"escalate_after: must be from 0 to 604800 ({where}), got {escalate_after}")
+        escalate_to = r.get("escalate_to", [])
+        if not isinstance(escalate_to, list) or not all(isinstance(n, str) for n in escalate_to):
+            raise ValueError(f"escalate_to: must be a list of notifier names ({where})")
+        if len(escalate_to) > 10:
+            raise ValueError(f"escalate_to: at most 10 notifier names ({where}), got {len(escalate_to)}")
         rules.append(AlertRule(
             name=str(r["name"]),
             metric=str(r["metric"]),
@@ -296,6 +354,8 @@ def build_rules(raw: list[dict]) -> list[AlertRule]:
             severity=severity,
             description=str(r.get("description", "")),
             hold=hold,
+            escalate_after=escalate_after,
+            escalate_to=list(escalate_to),
         ))
     return rules
 

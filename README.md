@@ -15,6 +15,11 @@
 - **Built-in dashboard:** device and host pages, graphs for 1 hour, 6 hours and 24 hours, alerts, and a System check card. English and Bangla.
 - **Prometheus and Grafana ready:** a `/metrics` endpoint, and a Grafana dashboard you can import.
 - **Alerts where you work:** webhook, Slack, Telegram and email. A notification is sent when something changes, not on every check.
+- **Admin and viewer roles:** viewers look, admins change. Every admin action is in an audit log.
+- **Network discovery:** scan an address range for SNMP devices (admin only, with confirmation and limits). Nothing is added without a click.
+- **Inventory, uptime and CSV:** state, interfaces, CPU and availability per device, downloadable as a spreadsheet.
+- **Topology map:** LLDP neighbours drawn as a network map on the overview.
+- **Graph presets:** group metrics into reusable graph presets.
 - **Safe by default:** the admin password is set in the browser and stored only as a hash. Recovery codes, rate-limited sign-in, HTTPS-only production setup and fail2ban rules are included.
 - **Small and transparent:** Python standard library only. No third-party packages on the server.
 
@@ -156,7 +161,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request.
 
 ## Roadmap
 
-See [PLAN.md](PLAN.md): persistent storage, traps, a dashboard for device details, and an RPM package.
+Still to come: a Cacti-style graph template editor, community support through an in-process SNMP library, and a Docker image and RPM package tested on those platforms. See [PLAN.md](PLAN.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 

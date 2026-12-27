@@ -5,6 +5,15 @@ All notable changes are listed here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Audit log: every admin change, discovery scan, device test and sign-in (success, failure, sign-out, password reset) is recorded with who, when and from which address. Passwords, tokens and communities are never recorded. Admins see it on the Devices page or at `GET /api/v1/audit`.
+- Graph presets: built-in presets (interface traffic, interface errors, uptime, host resources) and admin-defined custom presets. The device page has a preset selector. API: `GET/POST /api/v1/presets`, `DELETE /api/v1/presets/<name>`.
+- Inventory: per-device state, interface count, CPU and availability, with a CSV download (`/api/v1/reports/devices.csv`). Formula-safe, no community in the output.
+- Device availability (uptime) from the in-memory history, shown on each device page.
+- Discovery allowed networks: `[server] discovery_networks = ["192.0.2.0/24"]` refuses scans outside them.
+- Alert hold time (`hold = N`): a rule fires only after N consecutive matches.
+- Alert escalation (`escalate_after`, `escalate_to`): one extra event per firing episode, sent only to the named notifiers.
+- Network topology map: LLDP neighbours are walked every 5 minutes in the background and drawn as an SVG map on the overview. API: `GET /api/v1/topology`.
+- Browser end-to-end test is in `tests/browser/` (optional, needs Node.js).
 - Admin and viewer roles. A viewer can look at devices, graphs, alerts, inventory and reports, but cannot change anything or start discovery. Admins manage accounts on the Devices page (Users panel) or through `/api/v1/users`.
 - Sign-in takes a username (`admin` for the main account). Design: `docs/design-roles.md`.
 - Network discovery: an admin scans a CIDR or start-end range (at most 1024 addresses) with up to 10 SNMP communities. The scan needs a confirmation tick, and nothing is added until you click Add. API: `POST /api/v1/discovery`, `GET /api/v1/discovery/<id>`. Vendors are named from sysObjectID. Communities are not stored or returned. A responsible-use policy is in `docs/responsible-use.md`.
