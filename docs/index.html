@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SNMPeye: open-source SNMP network monitoring</title>
+<meta name="description" content="Free, self-hosted SNMP network monitoring for routers, switches, OLTs and Linux servers. Prometheus and Grafana export, alerts, web dashboard. A lightweight alternative to Cacti and LibreNMS.">
+<meta name="keywords" content="SNMP monitoring, open source network monitoring, Cacti alternative, LibreNMS alternative, Prometheus SNMP exporter, Grafana, OLT monitoring, MikroTik monitoring, self-hosted">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://easybdit.github.io/snmpeye/">
+<meta property="og:title" content="SNMPeye: open-source SNMP network monitoring">
+<meta property="og:description" content="Free, self-hosted SNMP monitoring with a web dashboard, alerts and Prometheus export.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#10b981">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2.5l11.8 6.8v13.4L16 29.5 4.2 22.7V9.3z' fill='%2310b981'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SNMPeye","applicationCategory":"NetworkApplication","operatingSystem":"Linux, Windows, macOS (via Docker)","description":"Free, self-hosted SNMP network monitoring for routers, switches, OLTs and Linux servers, with Prometheus and Grafana export and alerts.","license":"https://www.gnu.org/licenses/gpl-3.0.html","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"url":"https://easybdit.github.io/snmpeye/","codeRepository":"https://github.com/easybdit/snmpeye"}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <a class="brand" href="#top" aria-label="SNMPeye home">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5l11.8 6.8v13.4L16 29.5 4.2 22.7V9.3z" fill="currentColor" opacity=".18"/><path d="M16 2.5l11.8 6.8v13.4L16 29.5 4.2 22.7V9.3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>
+    SNMPeye
+  </a>
+  <nav aria-label="Sections">
+    <a href="#install">Install</a>
+    <a href="#builder">Config builder</a>
+    <a href="#compare">Compare</a>
+    <a href="#faq">FAQ</a>
+    <a href="https://github.com/easybdit/snmpeye" rel="noopener">GitHub</a>
+  </nav>
+  <button id="theme" class="ghost" type="button" aria-label="Toggle dark mode">Theme</button>
+</header>
+
+<main id="main">
+<section class="hero" id="top">
+  <p class="eyebrow">Free and open source · GPL-3.0-or-later</p>
+  <h1>SNMP network monitoring that sets up in minutes</h1>
+  <p class="lead">Poll routers, switches, OLTs and Linux servers over SNMP. Get graphs, alerts and a web dashboard, and export everything to Prometheus and Grafana. One small Python package. No database server to install.</p>
+  <div class="cta">
+    <a class="btn primary" href="#install">Get started</a>
+    <a class="btn" href="https://github.com/easybdit/snmpeye">View on GitHub</a>
+    <a class="btn" href="https://github.com/easybdit/snmpeye/blob/main/docs/how-to-setup.md">Step-by-step guide</a>
+  </div>
+  <ul class="pills" aria-label="Highlights">
+    <li>SNMP v2c and v3</li><li>Host agent for Linux</li><li>Prometheus and Grafana</li><li>Webhook, Slack, Telegram, email alerts</li><li>English and Bangla UI</li>
+  </ul>
+</section>
+
+<section id="install" class="card-section">
+  <h2>Install in one step</h2>
+  <p class="muted">Pick the way that suits you. Each command is copyable.</p>
+  <div class="tabs" role="tablist" aria-label="Install method">
+    <button role="tab" aria-selected="true" aria-controls="tab-docker" id="t-docker" data-tab="docker">Docker</button>
+    <button role="tab" aria-selected="false" aria-controls="tab-deb" id="t-deb" data-tab="deb">Debian / Ubuntu</button>
+    <button role="tab" aria-selected="false" aria-controls="tab-src" id="t-src" data-tab="src">From source</button>
+  </div>
+  <div id="tab-docker" class="tabpanel" role="tabpanel" aria-labelledby="t-docker">
+    <p>Needs Docker. Starts SNMPeye, Prometheus and Grafana.</p>
+    <pre><code id="cmd-docker">git clone https://github.com/easybdit/snmpeye.git
+cd snmpeye
+cp .env.example .env
+docker compose up -d</code></pre>
+    <button class="copy" data-copy="cmd-docker" type="button">Copy</button>
+  </div>
+  <div id="tab-deb" class="tabpanel" role="tabpanel" aria-labelledby="t-deb" hidden>
+    <p>Needs Python 3.11 or newer and the net-snmp tools.</p>
+    <pre><code id="cmd-deb">sudo apt install python3 snmp
+git clone https://github.com/easybdit/snmpeye.git
+cd snmpeye
+scripts/build-deb.sh
+sudo apt install ./dist/snmpeye_0.1.0_all.deb</code></pre>
+    <button class="copy" data-copy="cmd-deb" type="button">Copy</button>
+  </div>
+  <div id="tab-src" class="tabpanel" role="tabpanel" aria-labelledby="t-src" hidden>
+    <p>Works on any Linux with Python 3.11 or newer. No pip packages are needed.</p>
+    <pre><code id="cmd-src">git clone https://github.com/easybdit/snmpeye.git
+cd snmpeye
+python3 -m snmpeye init
+python3 -m snmpeye serve -c snmpeye.toml</code></pre>
+    <button class="copy" data-copy="cmd-src" type="button">Copy</button>
+  </div>
+  <ol class="steps">
+    <li>Open <code>http://127.0.0.1:9810/</code>.</li>
+    <li>Create your admin password in the setup wizard. You type it yourself.</li>
+    <li>On the <strong>Devices</strong> page, add a device and press <strong>Test now</strong>.</li>
+  </ol>
+</section>
+
+<section id="builder" class="card-section">
+  <h2>Config builder</h2>
+  <p class="muted">Fill in the form. The configuration file updates as you type. Secrets are never written to the file; put them in environment variables.</p>
+  <div class="builder">
+    <form id="bform" autocomplete="off">
+      <label>Device name <input name="name" value="core-router" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,62}" required></label>
+      <label>Host or IP <input name="host" value="192.0.2.1" required></label>
+      <label>SNMP port <input name="port" type="number" value="161" min="1" max="65535"></label>
+      <label>Metric profile
+        <select name="profile"><option value="standard-router">standard-router (routers, switches)</option><option value="linux-snmpd">linux-snmpd (Linux servers)</option></select>
+      </label>
+      <label>Web port <input name="listen" type="number" value="9810" min="1" max="65535"></label>
+      <label>Database file <input name="db" value="snmpeye.db"></label>
+    </form>
+    <div class="out">
+      <div class="out-head"><span>snmpeye.toml</span><button class="copy" data-copy="cfg-out" type="button">Copy</button></div>
+      <pre><code id="cfg-out"></code></pre>
+      <p class="muted small">Then run <code>export SNMPEYE_COMMUNITY_CORE='your-community'</code> in the same terminal before starting the server.</p>
+    </div>
+  </div>
+</section>
+
+<section id="compare" class="card-section">
+  <h2>How it compares</h2>
+  <p class="muted">Pick a tool to see where SNMPeye fits.</p>
+  <div class="tabs" role="tablist" aria-label="Compare with">
+    <button role="tab" aria-selected="true" data-cmp="cacti">Cacti</button>
+    <button role="tab" aria-selected="false" data-cmp="librenms">LibreNMS</button>
+    <button role="tab" aria-selected="false" data-cmp="zabbix">Zabbix</button>
+  </div>
+  <div id="cmp-out" class="cmp" aria-live="polite"></div>
+</section>
+
+<section id="faq" class="card-section">
+  <h2>Questions</h2>
+  <input id="faq-search" type="search" placeholder="Search questions, e.g. Docker, password, OLT" aria-label="Search questions">
+  <div id="faq-list"></div>
+</section>
+
+<section class="card-section">
+  <h2>Documentation</h2>
+  <div class="grid">
+    <a class="doc" href="https://github.com/easybdit/snmpeye/blob/main/docs/how-to-setup.md"><strong>Step by step</strong><span>Local test, team server, devices, agents, alerts.</span></a>
+    <a class="doc" href="https://github.com/easybdit/snmpeye/blob/main/docs/configuration.md"><strong>Configuration</strong><span>Every setting in one place.</span></a>
+    <a class="doc" href="https://github.com/easybdit/snmpeye/blob/main/docs/snmp-devices.md"><strong>SNMP devices</strong><span>Enable SNMP on common devices, common OIDs.</span></a>
+    <a class="doc" href="https://github.com/easybdit/snmpeye/blob/main/docs/integrations.md"><strong>Integrations</strong><span>Prometheus, Grafana, Slack, Telegram and more.</span></a>
+    <a class="doc" href="https://github.com/easybdit/snmpeye/blob/main/docs/api.md"><strong>HTTP API</strong><span>Endpoints and examples.</span></a>
+    <a class="doc" href="https://github.com/easybdit/snmpeye/blob/main/docs/troubleshooting.md"><strong>Troubleshooting</strong><span>Common errors and how to fix them.</span></a>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p>SNMPeye is free software: GNU GPL v3 or later. Copyright (C) 2026 Md Murad Hosen.</p>
+  <p><a href="https://github.com/easybdit/snmpeye">github.com/easybdit/snmpeye</a> · <a href="https://github.com/easybdit/snmpeye/blob/main/SECURITY.md">Security</a> · <a href="https://github.com/easybdit/snmpeye/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+
+<script src="app.js" defer></script>
+</body>
+</html>

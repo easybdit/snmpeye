@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://easybdit.github.io/snmpeye/sitemap.xml
