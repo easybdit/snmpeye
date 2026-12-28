@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue";
-import { store } from "../lib/store.js";
+import { store, ifName } from "../lib/store.js";
 import { t } from "../lib/i18n.js";
 import { ago, localTime } from "../lib/format.js";
 import StatusPill from "../components/StatusPill.vue";
@@ -107,7 +107,7 @@ const diskUsed = (m) => (m.disk_used_bytes != null && m.disk_total_bytes ? Math.
           <tbody>
             <tr v-for="(a, i) in store.alerts.active" :key="'a' + i">
               <td class="td">-</td><td class="td">{{ a.rule }}</td><td class="td"><StatusPill :ok="false" :bad-text="t('state.firing')" /></td>
-              <td class="td text-slate-500">{{ Object.entries(a.labels).map(([k, v]) => k + '=' + v).join(', ') }}</td>
+              <td class="td text-slate-500">{{ Object.entries(a.labels).map(([k, v]) => k === 'ifIndex' ? ifName(a.labels.target, v) : k + '=' + v).join(', ') }}</td>
             </tr>
             <tr v-for="(e, i) in store.alerts.history.slice(0, 50)" :key="'h' + i">
               <td class="td whitespace-nowrap">{{ localTime(e.timestamp) }}</td><td class="td">{{ e.rule }}</td>

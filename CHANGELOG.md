@@ -5,6 +5,11 @@ All notable changes are listed here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Interface names: graphs, tables and alerts show `ether1` instead of `ifIndex 1`. Prometheus gets them as `snmpeye_if_info`, and `/api/v1/targets` as `if_names`.
+- `mikrotik` profile: CPU, memory and temperature on top of `standard-router`. Discovery suggests it for RouterOS.
+- `cpu_percent` and `memory_used_percent`, worked out by SNMPeye for graphs and alerts.
+- Device page: a summary with uptime, CPU, memory, temperature and interfaces, and a table with the speed of every interface. Click an interface to see its graph.
+- Metric options `label_oid`, `where_oid` and `where` for tables that hold names and different kinds of rows.
 - Sign-in page: with `[server] require_login = true`, SNMPeye opens with its own full-page sign-in (English and Bangla, light and dark, password reset with the recovery code), and the API refuses every read without a sign-in or the admin token. Off by default.
 
 ### Changed

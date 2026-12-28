@@ -68,7 +68,8 @@ class DetectionTests(unittest.TestCase):
 
     def test_profile_and_name_suggestions(self):
         self.assertEqual(disc.suggest_profile("Linux web 5.15"), "linux-snmpd")
-        self.assertEqual(disc.suggest_profile("RouterOS CHR"), "standard-router")
+        self.assertEqual(disc.suggest_profile("RouterOS CHR"), "mikrotik")
+        self.assertEqual(disc.suggest_profile("Some switch"), "standard-router")
         self.assertEqual(disc.suggest_name("192.0.2.5", "edge 1!"), "edge-1")
         self.assertEqual(disc.suggest_name("192.0.2.5", ""), "device-192-0-2-5")
 
@@ -93,7 +94,7 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(found.community_index, 1)
         self.assertEqual(found.vendor, "MikroTik")
         self.assertEqual(found.name, "edge-1")
-        self.assertEqual(found.profile, "standard-router")
+        self.assertEqual(found.profile, "mikrotik")
         self.assertIsNone(disc.probe("192.0.2.10", ["wrong"], timeout=1))
 
     def test_scan_collects_findings_and_forgets_communities(self):

@@ -19,6 +19,12 @@ export const store = reactive({
   templateNames: [],
 });
 
+// The name of an interface ("ether1"), or its number when the device gives no name.
+export function ifName(target, index) {
+  const found = store.targets.find((x) => x.name === target);
+  return (found && found.if_names && found.if_names[index]) || `ifIndex ${index}`;
+}
+
 export async function refresh() {
   try {
     store.setup = await get("/api/v1/setup");

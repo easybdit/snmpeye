@@ -264,7 +264,8 @@ def validate_device(data: dict[str, Any], *, partial: bool = False, reserved: se
 
 
 def _metric_dict(m: MetricSpec) -> dict[str, Any]:
-    return {"name": m.name, "oid": m.oid, "type": m.type, "scale": m.scale, "walk": m.walk, "label": m.label}
+    return {"name": m.name, "oid": m.oid, "type": m.type, "scale": m.scale, "walk": m.walk, "label": m.label,
+            "label_oid": m.label_oid, "where_oid": m.where_oid, "where": m.where}
 
 
 def _row_to_device(row: Any, *, reveal: bool = False) -> dict[str, Any]:

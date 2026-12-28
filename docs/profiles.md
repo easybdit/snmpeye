@@ -19,13 +19,18 @@ List them with:
 | Profile | For | Metrics |
 |---|---|---|
 | `standard-router` | Any router or switch that supports MIB-II and IF-MIB | `sys_uptime_seconds`, `if_in_octets`, `if_out_octets` (64-bit), `if_oper_status`, `if_in_errors`, `if_out_errors` |
+| `mikrotik` | MikroTik RouterOS | Everything in `standard-router`, plus `cpu_load_percent` (per core), `memory_total_bytes`, `memory_used_bytes`, `temperature_celsius` (per sensor) |
 | `linux-snmpd` | A Linux server running `snmpd` (net-snmp) | `sys_uptime_seconds`, `cpu_load_percent` (per CPU), `load1`, `load5`, `load15`, `memory_total_kb`, `memory_available_kb`, `disk_used_percent` (per disk) |
 
-Both profiles use only OIDs from published standards: MIB-II (RFC 1213), IF-MIB (RFC 2863), HOST-RESOURCES-MIB (RFC 2790) and the net-snmp UCD-SNMP-MIB.
+SNMPeye adds two values itself: `cpu_percent` (average of all cores) and `memory_used_percent`. Use them in graphs and alerts.
+
+The temperature comes from the gauge table of MIKROTIK-MIB and was checked on an RB3011UiAS. A router without that table or without a sensor simply has no temperature. Its other values still work.
+
+The other profiles use only OIDs from published standards: MIB-II (RFC 1213), IF-MIB (RFC 2863), HOST-RESOURCES-MIB (RFC 2790) and the net-snmp UCD-SNMP-MIB.
 
 ## What is not in the profiles yet
 
-Vendor-specific OIDs are not in the profiles. This includes OLT and ONU values (signal levels, serial numbers, online state) and vendor CPU or temperature values for MikroTik, Huawei and others.
+Vendor-specific OIDs are not in the profiles. This includes OLT and ONU values (signal levels, serial numbers, online state) and vendor CPU or temperature values for Huawei and others.
 
 The reason: a wrong OID gives a wrong number, and nobody notices until much later. A profile is added only after its OIDs were read from a real device and checked.
 

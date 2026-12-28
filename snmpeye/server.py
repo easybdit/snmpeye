@@ -821,6 +821,7 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                         "up": r.up,
                         "error": r.error,
                         "checked_at": int(r.checked_at),
+                        "if_names": r.if_names,
                         "samples": [
                             {"metric": s.metric, "labels": dict(s.labels), "value": s.value}
                             for s in r.samples

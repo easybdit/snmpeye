@@ -93,6 +93,8 @@ def vendor_from_object_id(object_id: str) -> str:
 
 
 def suggest_profile(description: str) -> str:
+    if "routeros" in (description or "").lower():
+        return "mikrotik"
     return "linux-snmpd" if "linux" in (description or "").lower() else "standard-router"
 
 

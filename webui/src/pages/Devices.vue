@@ -12,7 +12,7 @@ import UsersPanel from "../components/UsersPanel.vue";
 import PresetPanel from "../components/PresetPanel.vue";
 import AuditPanel from "../components/AuditPanel.vue";
 
-const BUILTIN = ["standard-router", "linux-snmpd"];
+const BUILTIN = ["standard-router", "mikrotik", "linux-snmpd"];
 const canWrite = computed(() => store.signedIn && store.role === "admin");;
 const devices = ref([]);
 const agents = ref([]);

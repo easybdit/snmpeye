@@ -94,6 +94,6 @@ See [HTTP API](api.md) for every endpoint.
 
 ## Network devices
 
-- **MikroTik RouterOS:** enable SNMP under **IP → SNMP**, then use `profile = "standard-router"`.
+- **MikroTik RouterOS:** enable SNMP under **IP → SNMP**, then use `profile = "mikrotik"`.
 - **Linux servers:** install `snmpd` and use `profile = "linux-snmpd"`, or install the host agent.
 - **OLT and ONU equipment:** standard interface data works through the profiles. Vendor-specific OIDs are not included yet; see [Device profiles](profiles.md).

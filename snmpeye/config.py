@@ -23,6 +23,9 @@ class MetricSpec:
     scale: float = 1.0
     walk: bool = False  # True: one sample per row (for example per interface)
     label: str = "index"  # label name used for walk rows
+    label_oid: str = ""  # column that holds the label's text (a sensor name); empty: the row index
+    where_oid: str = ""  # keep only rows whose value in this column equals `where`
+    where: str = ""
 
 
 @dataclass(frozen=True)
@@ -87,6 +90,9 @@ def _parse_metric(raw: dict, where: str) -> MetricSpec:
         scale=float(raw.get("scale", 1.0)),
         walk=bool(raw.get("walk", False)),
         label=str(raw.get("label", "index")),
+        label_oid=str(raw.get("label_oid", "")).strip("."),
+        where_oid=str(raw.get("where_oid", "")).strip("."),
+        where=str(raw.get("where", "")),
     )
 
 

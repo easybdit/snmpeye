@@ -78,7 +78,9 @@ One entry per value to read. Put these under a `[[target]]`.
 | `type` | `gauge` | `gauge` for values that go up and down. `counter` for values that only increase. |
 | `scale` | `1.0` | Multiply the raw value by this. Example: TimeTicks use `0.01` to get seconds. |
 | `walk` | `false` | `true` reads every row under the OID, one sample per row. |
-| `label` | `index` | Label name for the walk rows, for example `ifIndex`. |
+| `label` | `index` | Label name for the walk rows, for example `ifIndex`. Rows labelled `ifIndex` get their interface names automatically. |
+| `label_oid` | | A column with the text for the label, for example a sensor name. Empty: the row index. |
+| `where_oid`, `where` | | Keep only the rows whose value in this column equals `where`. |
 
 Example:
 

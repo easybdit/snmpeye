@@ -43,6 +43,19 @@ export function fmt(v) {
   return a >= 10 ? v.toFixed(0) : v.toFixed(2);
 }
 
+// A value with its unit: "1.22 Mbit/s", "28 °C".
+export function withUnit(v, unit) {
+  if (!unit) return fmt(v);
+  return /^b/.test(unit) && Math.abs(v) >= 1e3 ? fmt(v) + unit : `${fmt(v)} ${unit}`;
+}
+
+export function duration(seconds) {
+  if (seconds == null) return "-";
+  const m = Math.floor(seconds / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  if (d) return t("dur.dh", { d, h: h % 24 });
+  return h ? t("dur.hm", { h, m: m % 60 }) : t("dur.m", { m });
+}
+
 // Counter points -> per-second rate; drops samples where the counter went backwards.
 export function rate(points) {
   const out = [];

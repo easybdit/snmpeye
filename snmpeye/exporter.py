@@ -53,6 +53,14 @@ def render(results: list[TargetResult], agent_samples: list[Sample] | None = Non
         age = max(0.0, now - result.checked_at) if result.checked_at else -1
         lines.append(f'snmpeye_last_poll_age_seconds{{target="{_escape(result.name)}"}} {_format_value(age)}')
 
+    # The usual Prometheus way to add names: join on (target, ifIndex).
+    named = [(r.name, i, n) for r in results for i, n in r.if_names.items()]
+    if named:
+        lines.append("# HELP snmpeye_if_info Interface names. The value is always 1.")
+        lines.append("# TYPE snmpeye_if_info gauge")
+        for name, index, text in named:
+            lines.append(f"snmpeye_if_info{_labels((('target', name), ('ifIndex', index), ('ifName', text)))} 1")
+
     # Group samples by metric so each metric has one TYPE line.
     grouped: dict[str, tuple[str, list[Sample]]] = {}
     for result in results:

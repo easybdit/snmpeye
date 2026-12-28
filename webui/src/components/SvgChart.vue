@@ -1,20 +1,21 @@
 <script setup>
 // Plain SVG chart. series: [{ name, color?, points: [[ts, value], ...] }]
 import { computed } from "vue";
-import { fmt } from "../lib/format.js";
-import { clock } from "../lib/format.js";
+import { clock, withUnit } from "../lib/format.js";
 
 const props = defineProps({
   series: { type: Array, required: true },
   unit: { type: String, default: "" },
   area: { type: Boolean, default: false },
+  max: { type: Number, default: 0 }, // fixed axis from 0 to this value; 0: fit the data
   height: { type: Number, default: 200 },
   noData: { type: String, default: "No data" },
 });
 
 const COLORS = ["#3b6fe0", "#e0643a", "#15803d", "#8e44ad", "#b45309", "#0e9aa7", "#b83280", "#64748b"];
-const W = 720;
-const PAD = { l: 58, r: 14, t: 14, b: 26 };
+const W = 520;
+const colorAt = (i) => COLORS[i] || `hsl(${Math.round(i * 137.5) % 360} 60% 45%)`; // many interfaces: no colour twice
+const PAD = { l: 88, r: 14, t: 14, b: 26 };
 
 const geometry = computed(() => {
   const all = props.series.flatMap((s) => s.points);
@@ -32,10 +33,14 @@ const geometry = computed(() => {
   // measurements never go below zero, so the axis should not either
   // (and a filled area is only honest when it starts at zero)
   if ((y0 < 0 || props.area) && Math.min(...ys) >= 0) y0 = 0;
+  if (props.max) {
+    y0 = 0;
+    y1 = Math.max(props.max, ...ys);
+  }
   const sx = (x) => PAD.l + ((x - x0) / Math.max(1, x1 - x0)) * (W - PAD.l - PAD.r);
   const sy = (y) => props.height - PAD.b - ((y - y0) / (y1 - y0)) * (props.height - PAD.t - PAD.b);
   const lines = props.series.map((s, i) => {
-    const color = s.color || COLORS[i % COLORS.length];
+    const color = s.color || colorAt(i);
     const pts = s.points.map((p) => ({ x: sx(p[0]), y: sy(p[1]), v: p[1], ts: p[0] }));
     const d = pts.map((p, j) => (j ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1)).join(" ");
     const last = pts[pts.length - 1];
@@ -57,14 +62,14 @@ const geometry = computed(() => {
     <p v-if="!geometry" class="py-10 text-center text-sm text-slate-500 dark:text-slate-400">{{ noData }}</p>
     <template v-else>
       <svg :viewBox="`0 0 ${W} ${height}`" class="block h-auto w-full" role="img">
-        <line v-for="(t, i) in geometry.ticks" :key="'g' + i" :x1="58" :x2="706" :y1="t.y" :y2="t.y" class="stroke-slate-200 dark:stroke-slate-800" stroke-dasharray="3 4" />
-        <text v-for="(t, i) in geometry.ticks" :key="'y' + i" :x="52" :y="t.y + 4" text-anchor="end" class="fill-slate-500 text-[11px] dark:fill-slate-400">{{ fmt(t.v) }}{{ unit ? ' ' + unit : '' }}</text>
-        <text v-for="(t, i) in geometry.times" :key="'x' + i" :x="t.x" :y="height - 6" :text-anchor="i === 2 ? 'end' : 'middle'" class="fill-slate-500 text-[11px] dark:fill-slate-400">{{ clock(t.v) }}</text>
+        <line v-for="(t, i) in geometry.ticks" :key="'g' + i" :x1="PAD.l" :x2="W - PAD.r" :y1="t.y" :y2="t.y" class="stroke-slate-200 dark:stroke-slate-800" stroke-dasharray="3 4" />
+        <text v-for="(t, i) in geometry.ticks" :key="'y' + i" :x="PAD.l - 6" :y="t.y + 4" text-anchor="end" class="fill-slate-500 text-[13px] dark:fill-slate-400">{{ withUnit(t.v, unit) }}</text>
+        <text v-for="(t, i) in geometry.times" :key="'x' + i" :x="t.x" :y="height - 6" :text-anchor="i === 2 ? 'end' : 'middle'" class="fill-slate-500 text-[13px] dark:fill-slate-400">{{ clock(t.v) }}</text>
         <g v-for="l in geometry.lines" :key="l.name + l.color">
           <path v-if="l.fill" :d="l.fill" :fill="l.color" opacity="0.15" />
           <path :d="l.d" fill="none" :stroke="l.color" stroke-width="1.8" stroke-linejoin="round" />
           <circle v-for="(p, j) in l.dots" :key="j" :cx="p.x" :cy="p.y" r="2.8" :fill="l.color" />
-          <text :x="Math.min(l.last.x + 6, 706)" :y="Math.max(l.last.y - 9, 14)" :fill="l.color" text-anchor="end" class="text-[12px] font-semibold">{{ fmt(l.last.v) }}{{ unit ? ' ' + unit : '' }}</text>
+          <text v-if="geometry.lines.length <= 3" :x="Math.min(l.last.x + 6, W - PAD.r)" :y="Math.max(l.last.y - 9, 14)" :fill="l.color" text-anchor="end" class="text-[13px] font-semibold">{{ withUnit(l.last.v, unit) }}</text>
         </g>
       </svg>
       <ul v-if="geometry.lines.length > 1" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">

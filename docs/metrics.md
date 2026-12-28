@@ -14,6 +14,7 @@ SNMPeye exposes everything at `/metrics` in the Prometheus text format. Promethe
 Each `[[target.metric]]` becomes `snmpeye_<name>`. Labels are:
 
 - `target`: the device name
+- interface names are in `snmpeye_if_info{target, ifIndex, ifName} 1`; join on `target` and `ifIndex`
 - the walk label, for example `ifIndex` or `cpu`, when `walk = true`
 
 Example output:

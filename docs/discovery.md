@@ -25,7 +25,7 @@ Only admins can run a scan. Read [Responsible use](responsible-use.md) before yo
    - **Host**: its IP address.
    - **Name**: suggested from its system name (`sysName`). Only letters, digits, `.`, `_` and `-` are kept, up to 63 characters. If the name is empty or unusable, the name is `device-<ip>`.
    - **Vendor**: named from its sysObjectID (see below).
-   - **Profile**: `linux-snmpd` if the system description mentions Linux, otherwise `standard-router`.
+   - **Profile**: `mikrotik` for RouterOS, `linux-snmpd` if the system description mentions Linux, otherwise `standard-router`.
 7. **Add.** Click **Add** on a row. SNMPeye asks for the device name (the suggestion is filled in), then saves the device with the host, profile and the community that answered. This uses the same rules as the normal device form, so the device is polled like any other device. You can change it later on the Devices page.
 
 Nothing is added automatically. A scan only finds devices; you choose which ones to add, one at a time.
