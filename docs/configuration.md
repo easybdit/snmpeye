@@ -23,6 +23,7 @@ The file has these sections:
 | `workers` | `8` | Devices polled in parallel. |
 | `database` | empty | Where devices, the admin password hash, agents and templates are stored. A file path (SQLite), `env:NAME` (a MariaDB URL read from that environment variable) or a `mysql://` URL. See [Database](database.md). |
 | `history_points` | `360` | Values kept per series for the built-in graphs. 360 at a 60 s interval is 6 hours. |
+| `require_login` | `false` | `true`: the web UI opens with a sign-in page, and the API refuses reads without a sign-in or the admin token. `/healthz` and `/metrics` stay open, so protect `/metrics` in the web server. Needs `database`. Use `true` on every server that others can reach. |
 | `admin_token_env` | `SNMPEYE_ADMIN_TOKEN` | Name of the environment variable that holds an optional admin token for scripts and the API. The web UI uses the admin password instead. |
 | `serve_ui` | `true` | Serve the web UI at `/`. Set `false` when another web server serves it. |
 | `trap_listen` | empty (off) | Address and port for SNMP traps, for example `0.0.0.0:1162`. Needs `database`. See [SNMP traps](traps.md). |

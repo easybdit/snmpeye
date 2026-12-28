@@ -4,6 +4,8 @@ import { store, refresh } from "./lib/store.js";
 import { route, go, hash } from "./lib/router.js";
 import { lang, setLang, t, languages } from "./lib/i18n.js";
 import { clock } from "./lib/format.js";
+import { api } from "./lib/api.js";
+import Login from "./pages/Login.vue";
 import Setup from "./pages/Setup.vue";
 import Overview from "./pages/Overview.vue";
 import Device from "./pages/Device.vue";
@@ -39,6 +41,12 @@ const page = computed(() => {
   }
 });
 const needsSetup = computed(() => !!(store.setup && store.setup.needs_setup));
+// Stays open after a password reset until the new recovery code is saved.
+const needsLogin = computed(() => store.loginRequired && (!store.signedIn || !!store.recoveryCode));
+async function signOut() {
+  await api("POST", "/api/v1/logout").catch(() => null);
+  await refresh();
+}
 const updated = computed(() => (store.updatedAt ? clock(store.updatedAt / 1000) : ""));
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -62,6 +70,8 @@ const linkClass = (key) => (route.value.page === key
     <main v-else-if="needsSetup" class="mx-auto flex min-h-screen max-w-2xl items-center px-4 py-10">
       <div class="w-full"><Setup /></div>
     </main>
+
+    <Login v-else-if="needsLogin" />
 
     <div v-else class="lg:flex">
       <!-- sidebar (desktop) -->
@@ -104,6 +114,7 @@ const linkClass = (key) => (route.value.page === key
               <span v-if="store.error" class="pill pill-bad">{{ t("status.unreachable", { error: store.error }) }}</span>
               <span v-else-if="store.signedIn" class="pill pill-ok" :title="t('login.signedIn')"><span class="sm:hidden">{{ t("login.signedInShort") }}</span><span class="hidden sm:inline">{{ t("login.signedIn") }}</span></span>
               <span v-else class="pill pill-idle" :title="t('login.needed')"><span class="sm:hidden">{{ t("login.signInShort") }}</span><span class="hidden sm:inline">{{ t("login.needed") }}</span></span>
+              <button v-if="store.loginRequired && store.signedIn" class="btn px-3 py-1.5" @click="signOut">{{ t("login.signOut") }}</button>
             </div>
           </div>
         </header>

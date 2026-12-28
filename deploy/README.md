@@ -14,7 +14,7 @@ Run `sudo deploy/install.sh` as described below. It is safe to run again.
 3. Agent token. Generate it and type it into the file yourself:
        openssl rand -hex 32
        sudo nano /etc/snmpeye/env          # SNMPEYE_AGENT_TOKEN=...
-4. Login (bcrypt). You type the password at the prompt:
+4. Login for `/metrics` (bcrypt). You type the password at the prompt:
        sudo htpasswd -cB /etc/nginx/snmpeye.htpasswd <username>
 5. Run the script again. It enables the HTTP bootstrap site and stops at the certificate step:
        sudo deploy/install.sh
@@ -25,7 +25,8 @@ Run `sudo deploy/install.sh` as described below. It is safe to run again.
        sudo deploy/install.sh
 8. Check:
        curl -I https://snmpeye.easyiterp.com/healthz     # 200, with the security headers
-       curl -I https://snmpeye.easyiterp.com/            # 401 without the login
+       curl -I https://snmpeye.easyiterp.com/            # 200, the sign-in page
+       curl -I https://snmpeye.easyiterp.com/api/v1/devices   # 401 without a sign-in
 
 ## One-command finish (recommended)
 
@@ -44,7 +45,7 @@ The default is a SQLite file in `/var/lib/snmpeye/`. For a larger installation, 
 | Layer | Setting |
 |---|---|
 | Transport | HTTPS only, TLS 1.2 and 1.3, HSTS (2 years), HTTP redirects to HTTPS |
-| Login | HTTP basic auth over TLS, bcrypt passwords, every page and API route |
+| Login | SNMPeye's own sign-in page (`require_login = true`), PBKDF2 passwords, every API route. `/metrics` uses HTTP basic auth |
 | Agents | separate bearer token per host, no site login, its own rate limit |
 | Browser | Content-Security-Policy (no inline scripts or styles), `X-Frame-Options: DENY`, `nosniff`, strict referrer, COOP/CORP |
 | Abuse | per-IP rate limits, 16 KB body limit for the site, 64 KB for agent pushes |
@@ -57,17 +58,17 @@ The default is a SQLite file in `/var/lib/snmpeye/`. For a larger installation, 
 
 - **Firewall:** allow only SSH, 80 and 443. For example with ufw:
       sudo ufw allow OpenSSH && sudo ufw allow 'Nginx Full' && sudo ufw enable
-- **fail2ban** blocks repeated failed logins:
+- **fail2ban** blocks repeated failed logins to `/metrics`. SNMPeye itself blocks an address for five minutes after five wrong passwords:
       sudo cp deploy/fail2ban/snmpeye-auth.conf /etc/fail2ban/filter.d/
       sudo cp deploy/fail2ban/snmpeye-auth.local /etc/fail2ban/jail.d/
       sudo systemctl restart fail2ban
-- **Stronger login:** basic auth is simple but has no two-factor login. For more than a few users, put the site behind SSO (for example oauth2-proxy with your identity provider) or a VPN such as WireGuard or Tailscale.
+- **Stronger login:** the sign-in has no two-factor login. For more than a few users, put the site behind SSO (for example oauth2-proxy with your identity provider) or a VPN such as WireGuard or Tailscale.
 - **Prometheus scraping** through the public URL needs `basic_auth` in `prometheus.yml`. Scraping inside the Docker network (`snmpeye:9810`) avoids this.
 
 ## Routine checks
 
 - Certificate renewal: `sudo certbot renew --dry-run` (certbot's timer renews it automatically).
 - Token rotation: change `SNMPEYE_AGENT_TOKEN` and the agent's environment, then restart both services.
-- Login rotation: `sudo htpasswd -B /etc/nginx/snmpeye.htpasswd <username>` to change a password.
+- Login rotation: `sudo htpasswd -B /etc/nginx/snmpeye.htpasswd <username>` to change the `/metrics` password.
 - Updates: `git pull` in `~/snmpeye-src`, then `sudo deploy/install.sh`. Config files already in `/etc/snmpeye` are kept.
 - Logs: `journalctl -u snmpeye -u snmpeye-agent` and `/var/log/nginx/error.log`.

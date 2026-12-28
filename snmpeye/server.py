@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import json
 import logging
 import math
@@ -128,7 +129,8 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                  devices: DeviceStore | None = None, admin_token: str = "",
                  sessions: authmod.Sessions | None = None, limiter: authmod.LoginLimiter | None = None,
                  discovery: DiscoveryManager | None = None, topology: TopologyCache | None = None,
-                 maintenance: Maintenance | None = None, interval: int = 60):
+                 maintenance: Maintenance | None = None, interval: int = 60,
+                 require_login: bool = False):
     sessions = sessions or authmod.Sessions()
     limiter = limiter or authmod.LoginLimiter()
     discovery = discovery or DiscoveryManager()
@@ -205,9 +207,35 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
                 return
             actor, role = who if who is not None else self._who()
             try:
-                devices.record_audit(actor, role, action, target, self.client_address[0], detail)
+                devices.record_audit(actor, role, action, target, self._address(), detail)
             except Exception:  # auditing must never break the request; the failure is logged instead
                 log.exception("audit write failed")
+
+        def _address(self) -> str:
+            """The visitor's address. A proxy on this machine passes it on in X-Forwarded-For; the last entry
+            is the one the proxy wrote. The header is ignored from anywhere else, because anyone can send it."""
+            peer = self.client_address[0]
+            if peer not in ("127.0.0.1", "::1"):
+                return peer
+            last = self.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
+            try:
+                return str(ipaddress.ip_address(last))
+            except ValueError:
+                return peer
+
+        def _read_error(self, path: str) -> tuple[int, dict] | None:
+            """None when this GET may be answered; otherwise (status, body). Only used with require_login."""
+            if not require_login or not path.startswith("/api/") or path == "/api/v1/setup":
+                return None
+            if path == "/api/v1/status" and self._needs_setup():
+                return None  # the setup wizard checks the database with it
+            auth_header = self.headers.get("Authorization", "")
+            token = auth_header[7:] if auth_header.startswith("Bearer ") else ""
+            if admin_token and token and hmac.compare_digest(token.encode(), admin_token.encode()):
+                return None
+            if self._session_ok():
+                return None
+            return 401, {"error": "sign in first", "code": "login_required"}
 
         def _session_id(self) -> str:
             raw = self.headers.get("Cookie", "")
@@ -262,11 +290,12 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
             return f"snmpeye_session={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
 
         def _auth_route(self, method: str, path: str) -> None:
-            address = self.client_address[0]
+            address = self._address()
             if method == "GET" and path == "/api/v1/setup":
                 current = self._session()
                 return self._json(200, {"needs_setup": self._needs_setup(), "database": devices is not None,
                                         "signed_in": current is not None,
+                                        "login_required": require_login,
                                         "role": current[0] if current else "",
                                         "user": current[1] if current else ""})
             if method == "POST" and path == "/api/v1/setup":
@@ -777,6 +806,9 @@ def make_handler(collector: Collector, store: AgentStore, stale_after: float, al
         def do_GET(self):  # noqa: N802
             parts = urlsplit(self.path)
             path, query = parts.path, parse_qs(parts.query, keep_blank_values=True)
+            denied = self._read_error(path)
+            if denied:
+                return self._json(*denied)
             if path == "/metrics":
                 body = render(collector.snapshot(), store.samples(stale_after))
                 self._send(200, body, "text/plain; version=0.0.4; charset=utf-8", no_store=True)
@@ -924,7 +956,8 @@ def build_server(config: Config, collector: Collector, alerts=None,
     handler = make_handler(collector, store, stale_after, alerts, history, ui_dir,
                            devices, config.server.admin_token,
                            discovery=DiscoveryManager(allowed_networks=config.server.discovery_networks),
-                           topology=topology_cache, maintenance=maintenance, interval=config.server.interval)
+                           topology=topology_cache, maintenance=maintenance, interval=config.server.interval,
+                           require_login=config.server.require_login)
     httpd = ThreadingHTTPServer((config.server.listen_host, config.server.listen_port), handler)
     httpd.daemon_threads = True
     httpd.store = store  # the alert loop reads agent values from here

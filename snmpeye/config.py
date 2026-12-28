@@ -43,6 +43,7 @@ class ServerSpec:
     ui_dir: str = ""  # empty: find the UI automatically
     discovery_networks: tuple = ()  # networks a scan may cover; empty = any (set this in production)
     database: str = ""  # SQLite file for devices added in the UI/API; empty: config file only
+    require_login: bool = False  # True: reading the API needs a sign-in too, not only changes
     admin_token: str = ""  # from the environment (admin_token_env); empty: changes via API/UI are refused
     agent_tokens: dict[str, str] = field(default_factory=dict)  # host name -> token
     trap_listen: str = ""  # "address:port" for SNMP traps; empty: the receiver is off
@@ -155,6 +156,7 @@ def load(path: str) -> Config:
         ui_dir=str(srv.get("ui_dir", "")),
         discovery_networks=tuple(str(x) for x in srv.get("discovery_networks", [])),
         database=str(srv.get("database", "")),
+        require_login=bool(srv.get("require_login", False)),
         admin_token=os.environ.get(str(srv.get("admin_token_env", "SNMPEYE_ADMIN_TOKEN")), ""),
         agent_tokens={
             str(a["name"]): _secret(a, "token", "token_env", f"agent {a.get('name')!r}")
@@ -169,6 +171,8 @@ def load(path: str) -> Config:
         parse_listen(server.trap_listen)
         if not server.database:
             raise ConfigError("server.trap_listen needs [server] database, where traps are stored")
+    if server.require_login and not server.database:
+        raise ConfigError("server.require_login needs [server] database, where the accounts are stored")
     if server.interval < 5:
         raise ConfigError("server.interval must be at least 5 seconds")
 

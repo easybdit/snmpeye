@@ -2,7 +2,7 @@
 
 SNMPeye serves a small HTTP API. The UI uses the same endpoints, so anything the UI shows is available here.
 
-Base URL: the address in `[server]`, for example `http://127.0.0.1:9810`. In production it is `https://your-domain`, behind the login (see [Production deployment](../deploy/README.md)).
+Base URL: the address in `[server]`, for example `http://127.0.0.1:9810`. In production it is `https://your-domain`, with `require_login = true` (see [Production deployment](../deploy/README.md)).
 
 All responses are UTF-8. JSON responses use `Content-Type: application/json`, and `/api/...` and `/metrics` send `Cache-Control: no-store`.
 
@@ -11,15 +11,15 @@ All responses are UTF-8. JSON responses use `Content-Type: application/json`, an
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/healthz` | none | Liveness check. Returns `ok`. |
-| GET | `/metrics` | site login in production | Prometheus text format. |
-| GET | `/api/v1/targets` | site login in production | SNMP devices and their last poll. |
-| GET | `/api/v1/agents` | site login in production | Hosts that pushed metrics. |
-| GET | `/api/v1/alerts` | site login in production | Active alerts and recent events. |
-| GET | `/api/v1/history` | site login in production | Recent values for graphs (`metric`, `since`, label filters). |
-| GET | `/api/v1/series` | site login in production | Every series the history holds. |
-| GET | `/api/v1/sla?days=30&goal=99.9` | site login in production | Availability per device against a goal. `/api/v1/reports/sla.csv` gives the same as CSV. |
-| GET | `/api/v1/traps?limit=100&device=NAME` | site login in production | Received SNMP traps, newest first, and the receiver's counters. |
-| GET | `/api/v1/status` | site login in production | Version, target count and history statistics. |
+| GET | `/metrics` | web server login in production | Prometheus text format. |
+| GET | `/api/v1/targets` | sign-in with `require_login` | SNMP devices and their last poll. |
+| GET | `/api/v1/agents` | sign-in with `require_login` | Hosts that pushed metrics. |
+| GET | `/api/v1/alerts` | sign-in with `require_login` | Active alerts and recent events. |
+| GET | `/api/v1/history` | sign-in with `require_login` | Recent values for graphs (`metric`, `since`, label filters). |
+| GET | `/api/v1/series` | sign-in with `require_login` | Every series the history holds. |
+| GET | `/api/v1/sla?days=30&goal=99.9` | sign-in with `require_login` | Availability per device against a goal. `/api/v1/reports/sla.csv` gives the same as CSV. |
+| GET | `/api/v1/traps?limit=100&device=NAME` | sign-in with `require_login` | Received SNMP traps, newest first, and the receiver's counters. |
+| GET | `/api/v1/status` | sign-in with `require_login` | Version, target count and history statistics. |
 | POST | `/api/ingest` | agent token | Push host metrics from an agent. |
 
 Any other path returns `404 not found`.
@@ -152,10 +152,10 @@ Rules:
 
 Read the targets and fail if any is down:
 
-    curl -fsS https://monitor.example.com/api/v1/targets -u USER:PASSWORD \
+    curl -fsS https://monitor.example.com/api/v1/targets -H "Authorization: Bearer $SNMPEYE_ADMIN_TOKEN" \
       | python3 -c 'import sys,json; t=json.load(sys.stdin); sys.exit(1 if any(not x["up"] for x in t) else 0)'
 
-Pass the site login with `-u` when the production login is on.
+The header is needed when `require_login` is on.
 
 ---
 

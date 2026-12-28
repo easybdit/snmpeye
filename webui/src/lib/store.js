@@ -9,6 +9,8 @@ export const store = reactive({
   agents: [],
   alerts: { active: [], history: [] },
   signedIn: false,
+  loginRequired: false, // the server refuses every read without a sign-in
+  user: "",
   role: "",             // "admin" or "viewer" when signed in
   error: "",
   updatedAt: 0,
@@ -22,9 +24,15 @@ export async function refresh() {
     store.setup = await get("/api/v1/setup");
     store.signedIn = !!store.setup.signed_in;
     store.role = store.setup.role || "";
+    store.user = store.setup.user || "";
+    store.loginRequired = !!store.setup.login_required;
     if (store.setup.needs_setup) {
       store.status = await get("/api/v1/status").catch(() => store.status);
       store.updatedAt = Date.now();
+      return;
+    }
+    if (store.loginRequired && !store.signedIn) {
+      Object.assign(store, { targets: [], agents: [], alerts: { active: [], history: [] }, status: null, error: "", updatedAt: Date.now() });
       return;
     }
     const [targets, agents, alerts, status] = await Promise.all([

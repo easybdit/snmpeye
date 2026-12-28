@@ -297,5 +297,18 @@
   "preset.preview": "Preview",
   "preset.update": "Save changes",
   "preset.edit": "Edit",
-  "preset.copy": "Copy"
+  "preset.copy": "Copy",
+  "signin.title": "Sign in",
+  "signin.text": "Use your SNMPeye account.",
+  "signin.username": "Username",
+  "signin.password": "Password",
+  "signin.show": "Show",
+  "signin.hide": "Hide",
+  "signin.busy": "Signing in…",
+  "signin.wrong": "Wrong username or password.",
+  "signin.failed": "Could not reach the server. Try again.",
+  "signin.back": "Back to sign in",
+  "signin.continue": "I have saved it, continue",
+  "signin.headline": "See every device on your network.",
+  "signin.sub": "Routers, switches, OLTs and servers: status, traffic and alerts."
 }

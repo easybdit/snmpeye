@@ -161,7 +161,7 @@ Full guides are in [docs/](docs/): getting started, configuration, SNMP devices,
 ## Security
 
 - The HTTP server listens on localhost by default. Use a reverse proxy with HTTPS.
-- The API has no login of its own. The production setup puts the whole site behind a bcrypt login over HTTPS. See [deploy/README.md](deploy/README.md) for the full checklist.
+- Reading the API is open by default, for use on localhost. Set `require_login = true` on a server that others can reach: the UI then opens with a sign-in page and the API refuses signed-out requests. See [deploy/README.md](deploy/README.md) for the full checklist.
 - Agent tokens are compared in constant time. Each token maps to one agent name.
 - Report security issues privately. See [SECURITY.md](SECURITY.md).
 

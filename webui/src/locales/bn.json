@@ -297,5 +297,18 @@
   "preset.preview": "প্রিভিউ",
   "preset.update": "পরিবর্তন সংরক্ষণ",
   "preset.edit": "সম্পাদনা",
-  "preset.copy": "কপি"
+  "preset.copy": "কপি",
+  "signin.title": "সাইন ইন",
+  "signin.text": "আপনার SNMPeye অ্যাকাউন্ট দিয়ে ঢুকুন।",
+  "signin.username": "ইউজারনেম",
+  "signin.password": "পাসওয়ার্ড",
+  "signin.show": "দেখুন",
+  "signin.hide": "লুকান",
+  "signin.busy": "সাইন ইন হচ্ছে…",
+  "signin.wrong": "ইউজারনেম বা পাসওয়ার্ড ভুল।",
+  "signin.failed": "সার্ভারে পৌঁছানো যায়নি। আবার চেষ্টা করুন।",
+  "signin.back": "সাইন ইনে ফিরে যান",
+  "signin.continue": "সংরক্ষণ করেছি, এগিয়ে যান",
+  "signin.headline": "আপনার নেটওয়ার্কের সব ডিভাইস এক জায়গায়।",
+  "signin.sub": "রাউটার, সুইচ, OLT আর সার্ভার: অবস্থা, ট্রাফিক ও অ্যালার্ট।"
 }

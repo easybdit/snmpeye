@@ -145,14 +145,14 @@ The script stops with a message at each step that needs you. Follow the printed 
 
 ### Step 10. Login and certificate
 
-1. Create the team login (you type the password yourself):
+1. Create the login for `/metrics` (you type the password yourself):
 
        sudo htpasswd -cB /etc/nginx/snmpeye.htpasswd your-name
 
 2. Get the certificate with the command the script prints.
 3. Run `sudo deploy/install.sh` again.
 
-**Check:** `https://your-domain/` asks for the login. After you log in, the System check card shows the same green items as Part 1.
+**Check:** `https://your-domain/` shows the setup wizard the first time, then the sign-in page. After you sign in, the System check card shows the same green items as Part 1.
 
 ### Step 11. Admin token on the server
 
@@ -171,7 +171,7 @@ Restart again: `sudo systemctl restart snmpeye`. The directory `/var/lib/snmpeye
 
 ### Step 12. Add devices and agents on the server
 
-Repeat Steps 5 and 6 on the server's address. Each team member logs in with the login from Step 10. Only people who know the admin token can change devices.
+Repeat Steps 5 and 6 on the server's address. Each team member signs in with their own SNMPeye account (Devices page, Users). Only people who know the admin token can change devices.
 
 ---
 
@@ -194,12 +194,11 @@ Repeat Steps 5 and 6 on the server's address. Each team member logs in with the 
 Everything in the UI is also in the API. See [HTTP API](api.md) and the device endpoints:
 
     curl -X POST https://your-domain/api/v1/devices \
-      -u your-name \
       -H "Authorization: Bearer $SNMPEYE_ADMIN_TOKEN" \
       -H "Content-Type: application/json" \
       -d '{"name":"office-router","host":"192.0.2.1","community":"YOUR_COMMUNITY","profile":"standard-router"}'
 
-The `-u` option is the site login. The bearer header is the admin token.
+The bearer header is the admin token.
 
 ## Part 5: Checklist before you tell your team it is ready
 

@@ -3,7 +3,7 @@
 # Safe to run again. It stops with a clear message at each missing step:
 #   1. service user, files and systemd units
 #   2. agent token in /etc/snmpeye/env
-#   3. login file (bcrypt) in /etc/nginx/snmpeye.htpasswd
+#   3. login file for /metrics (bcrypt) in /etc/nginx/snmpeye.htpasswd
 #   4. certificate (bootstrap HTTP config first, then the full HTTPS config)
 set -euo pipefail
 
@@ -46,7 +46,7 @@ fi
 # 3. Login file. Passwords must be bcrypt (htpasswd -B).
 if [ ! -f /etc/nginx/snmpeye.htpasswd ]; then
   cat <<MSG
-Site not enabled yet. Create the login (you type the password yourself):
+Site not enabled yet. Create the login for /metrics (you type the password yourself):
   sudo htpasswd -cB /etc/nginx/snmpeye.htpasswd <username>
 Then run this script again.
 MSG
@@ -74,7 +74,18 @@ MSG
   exit 0
 fi
 
-# Full HTTPS site
+# Full HTTPS site. nginx does not protect the API, so SNMPeye itself must ask for a sign-in.
+if ! grep -Eq '^[[:space:]]*require_login[[:space:]]*=[[:space:]]*true' /etc/snmpeye/snmpeye.toml; then
+  echo "Stopped: add 'require_login = true' (and 'database') under [server] in /etc/snmpeye/snmpeye.toml, then run this script again."
+  echo "The nginx site was not changed."
+  exit 1
+fi
+systemctl restart snmpeye.service
+for _ in $(seq 20); do curl -fsS -m 2 http://127.0.0.1:9810/healthz >/dev/null 2>&1 && break; sleep 1; done
+if [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:9810/api/v1/devices)" != 401 ]; then
+  echo "Stopped: SNMPeye answers without a sign-in. The nginx site was not changed."
+  exit 1
+fi
 install -m 0644 "$REPO_DIR/deploy/nginx/snmpeye.conf" "$SITE"
 ln -sfn "$SITE" "/etc/nginx/sites-enabled/${DOMAIN}"
 nginx -t

@@ -4,6 +4,15 @@ All notable changes are listed here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- Sign-in page: with `[server] require_login = true`, SNMPeye opens with its own full-page sign-in (English and Bangla, light and dark, password reset with the recovery code), and the API refuses every read without a sign-in or the admin token. Off by default.
+
+### Changed
+- `deploy/nginx/snmpeye.conf` no longer shows the browser's login pop-up; only `/metrics` keeps it. **Set `require_login = true` before you install this file**, or the API is readable by anyone.
+
+### Fixed
+- Behind a proxy on the same machine, every visitor counted as `127.0.0.1`: five wrong passwords from one person blocked sign-in for everyone, and the audit log showed the wrong address.
+
 ### Fixed
 - CI looked for a UI file that no longer exists, so every run failed after the tests. It now builds the UI and checks that the committed files match.
 - **Real devices were shown as down.** Both built-in profiles read the uptime, which the net-snmp tools print as `0:0:20:33.45`, and SNMPeye could not read that. Found with a real `snmpd`; earlier tests used a fake `snmpget`.
